@@ -9,7 +9,7 @@
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="#" aria-label="Padel Americano startpagina">
+      <a class="brand" href="index.html" aria-label="Padel Americano startpagina">
         <span class="brand-mark" aria-hidden="true">P</span>
         <span>Padel<span class="brand-light"> Americano</span></span>
       </a>
@@ -43,7 +43,7 @@
           <input id="new-tournament-name" name="tournamentName" maxlength="80" placeholder="Bijvoorbeeld: Vrijdagavond Americano" required>
           <label for="initial-players">Deelnemers</label>
           <textarea id="initial-players" name="players" rows="7" placeholder="Eén naam per regel" required></textarea>
-          <p class="field-help">Je kunt later deelnemers toevoegen of laten stoppen. Er zijn minimaal 4 deelnemers nodig om de eerste ronde te maken.</p>
+          <p class="field-help">Voeg minimaal vier verschillende deelnemers toe. Deelnemers beheren kan later via de configuratiepagina.</p>
           <button class="button button-primary button-wide" type="submit">Maak toernooi aan <span aria-hidden="true">→</span></button>
         </form>
       </section>
@@ -55,38 +55,11 @@
             <h1 id="tournament-title"></h1>
             <p id="tournament-subtitle" class="muted"></p>
           </div>
-          <div class="tournament-tools">
-            <form id="rename-form" class="rename-form">
-              <label for="rename-input">Toernooinaam aanpassen</label>
-              <div class="inline-form">
-                <input id="rename-input" maxlength="80" required>
-                <button class="button button-secondary" type="submit">Opslaan</button>
-              </div>
-            </form>
-            <button id="new-tournament" class="button button-danger" type="button">Nieuw toernooi</button>
-          </div>
+          <a class="button button-secondary edit-button" href="config.html">Bewerken <span aria-hidden="true">↗</span></a>
         </div>
 
         <div class="dashboard-grid">
           <aside class="sidebar">
-            <section class="panel">
-              <div class="section-heading">
-                <div>
-                  <p class="eyebrow">Deelnemers</p>
-                  <h2>Spelerslijst</h2>
-                </div>
-                <span id="player-count" class="count-badge"></span>
-              </div>
-              <form id="add-player-form" class="add-player-form">
-                <label class="sr-only" for="new-player-name">Naam nieuwe deelnemer</label>
-                <input id="new-player-name" maxlength="40" placeholder="Naam toevoegen" required>
-                <button class="button button-primary" type="submit" aria-label="Deelnemer toevoegen">+</button>
-              </form>
-              <p class="field-help">Aan- of afmelden geldt voor volgende rondes.</p>
-              <ul id="player-list" class="player-list"></ul>
-              <div id="player-empty" class="empty-note" hidden>Nog geen deelnemers toegevoegd.</div>
-            </section>
-
             <section class="panel standings-panel">
               <div class="section-heading">
                 <div>
@@ -126,10 +99,21 @@
             <div id="rounds-empty" class="panel empty-rounds" hidden>
               <span class="empty-icon" aria-hidden="true">01</span>
               <h3>De eerste ronde begint hier</h3>
-              <p>Controleer wie meedoet en maak daarna het eerste schema.</p>
+              <p>Maak het schema zodra er minimaal vier deelnemers klaarstaan.</p>
             </div>
           </section>
         </div>
+
+        <section class="panel score-history-panel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">Eerdere rondes</p>
+              <h2>Scores per ronde</h2>
+            </div>
+            <span class="standings-rule">Ruwe en genormaliseerde uitslagen</span>
+          </div>
+          <div id="score-history" class="score-history"></div>
+        </section>
       </section>
     </main>
 

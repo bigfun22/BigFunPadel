@@ -16,14 +16,6 @@
     tournamentSection: document.querySelector("#tournament-section"),
     tournamentTitle: document.querySelector("#tournament-title"),
     tournamentSubtitle: document.querySelector("#tournament-subtitle"),
-    renameForm: document.querySelector("#rename-form"),
-    renameInput: document.querySelector("#rename-input"),
-    newTournament: document.querySelector("#new-tournament"),
-    addPlayerForm: document.querySelector("#add-player-form"),
-    newPlayerName: document.querySelector("#new-player-name"),
-    playerCount: document.querySelector("#player-count"),
-    playerList: document.querySelector("#player-list"),
-    playerEmpty: document.querySelector("#player-empty"),
     standingsBody: document.querySelector("#standings-body"),
     roundProgress: document.querySelector("#round-progress"),
     roundHelp: document.querySelector("#round-help"),
@@ -31,6 +23,7 @@
     availabilitySummary: document.querySelector("#availability-summary"),
     roundList: document.querySelector("#round-list"),
     roundsEmpty: document.querySelector("#rounds-empty"),
+    scoreHistory: document.querySelector("#score-history"),
   };
 
   let state;
@@ -186,6 +179,14 @@
     return [playerA, playerB].sort().join("|");
   }
 
+  function matchKey(teams) {
+    return teams.map((team) => {
+      const playerA = typeof team[0] === "string" ? team[0] : team[0].id;
+      const playerB = typeof team[1] === "string" ? team[1] : team[1].id;
+      return pairKey(playerA, playerB);
+    }).sort().join("::");
+  }
+
   function countKey(map, key) {
     return map.get(key) || 0;
   }
@@ -193,9 +194,11 @@
   function historyCounts() {
     const partners = new Map();
     const opponents = new Map();
+    const matchups = new Set();
     for (const round of state.rounds) {
       for (const match of round.matches) {
         const [teamA, teamB] = match.teams;
+        matchups.add(matchKey(match.teams));
         const aKey = pairKey(teamA[0], teamA[1]);
         const bKey = pairKey(teamB[0], teamB[1]);
         partners.set(aKey, countKey(partners, aKey) + 1);
@@ -208,7 +211,7 @@
         }
       }
     }
-    return { partners, opponents };
+    return { partners, opponents, matchups };
   }
 
   function shuffle(items) {
@@ -222,14 +225,20 @@
 
   function arrangeFour(players, history) {
     const [a, b, c, d] = players;
-    const arrangements = shuffle([
+    const arrangements = [
       [[a, b], [c, d]],
       [[a, c], [b, d]],
       [[a, d], [b, c]],
-    ]);
-    let best = arrangements[0];
+    ];
+    const allArrangementsUsed = arrangements.every((teams) => history.matchups.has(matchKey(teams)));
+    const availableArrangements = shuffle(
+      allArrangementsUsed
+        ? arrangements
+        : arrangements.filter((teams) => !history.matchups.has(matchKey(teams))),
+    );
+    let best = availableArrangements[0];
     let bestCost = Infinity;
-    for (const teams of arrangements) {
+    for (const teams of availableArrangements) {
       const partnerCost =
         countKey(history.partners, pairKey(teams[0][0], teams[0][1])) +
         countKey(history.partners, pairKey(teams[1][0], teams[1][1]));
@@ -298,24 +307,6 @@
     };
   }
 
-  function renderPlayers() {
-    elements.playerCount.textContent = `${state.players.length} ${state.players.length === 1 ? "speler" : "spelers"}`;
-    elements.playerEmpty.hidden = state.players.length > 0;
-    elements.playerList.innerHTML = state.players.map((player) => `
-      <li class="player-row">
-        <span class="player-name" title="${escapeHtml(player.name)}">${escapeHtml(player.name)}</span>
-        <span class="player-state">
-          <button class="button ${player.active ? "button-active" : "button-inactive"}" type="button" data-action="toggle-active" data-player-id="${escapeHtml(player.id)}" aria-pressed="${player.active}">
-            ${player.active ? "Meedoen" : "Gestopt"}
-          </button>
-          ${player.active ? `<button class="button ${player.skipNextRound ? "button-skip-on" : "button-skip"}" type="button" data-action="toggle-skip" data-player-id="${escapeHtml(player.id)}" aria-pressed="${player.skipNextRound}">
-            ${player.skipNextRound ? "Overgeslagen" : "Sla ronde over"}
-          </button>` : ""}
-        </span>
-      </li>
-    `).join("");
-  }
-
   function renderStandings() {
     const stats = playerStats();
     if (stats.length === 0) {
@@ -332,23 +323,39 @@
     `).join("");
   }
 
+  function teamOutcome(match, teamIndex) {
+    if (!matchIsScored(match)) return { className: "", label: "" };
+    const ownScore = match.score[teamIndex];
+    const otherScore = match.score[1 - teamIndex];
+    if (ownScore === otherScore) return { className: "team-tied", label: "Gelijk" };
+    return ownScore > otherScore
+      ? { className: "team-winner", label: "Winnaars" }
+      : { className: "team-loser", label: "Verliezers" };
+  }
+
+  function renderTeamLine(match, teamIndex, courtColor) {
+    const playerNames = match.teams[teamIndex].map(findPlayer).filter(Boolean).map((player) => escapeHtml(player.name));
+    const result = teamOutcome(match, teamIndex);
+    const score = matchIsScored(match) ? match.score[teamIndex] : null;
+    return `
+      <div class="team-line ${courtColor} ${result.className}">
+        <span class="team-players">${playerNames.join(" &amp; ")}</span>
+        ${score !== null ? `<strong class="team-score">${score}</strong>` : ""}
+        ${result.label ? `<span class="team-outcome">${result.label}</span>` : ""}
+      </div>
+    `;
+  }
+
   function renderMatch(match, round) {
-    const teamA = match.teams[0].map(findPlayer).filter(Boolean);
-    const teamB = match.teams[1].map(findPlayer).filter(Boolean);
     const scored = matchIsScored(match);
     const normalized = scored ? normalizeScore(match.score[0], match.score[1]) : null;
     const timerCanRun = round.number === state.rounds.length && !roundIsComplete(round);
+    const courtColor = `court-color-${((match.court - 1) % 4) + 1}`;
     return `
       <article class="match-card">
         <div class="match-court">Baan ${match.court}</div>
-        <div class="team-line">
-          <span class="team-players">${teamA.map((player) => escapeHtml(player.name)).join(" &amp; ")}</span>
-          ${scored ? `<strong>${match.score[0]}</strong>` : ""}
-        </div>
-        <div class="team-line">
-          <span class="team-players">${teamB.map((player) => escapeHtml(player.name)).join(" &amp; ")}</span>
-          ${scored ? `<strong>${match.score[1]}</strong>` : ""}
-        </div>
+        ${renderTeamLine(match, 0, courtColor)}
+        ${renderTeamLine(match, 1, courtColor)}
         ${scored ? `
           <p class="normalized-score">Genormaliseerd <strong>${normalized[0]} – ${normalized[1]}</strong></p>
           ${timerCanRun ? `<form class="match-score-form" data-action="score-match" data-round="${round.number}" data-court="${match.court}">
@@ -371,6 +378,37 @@
         `}
       </article>
     `;
+  }
+
+  function renderScoreHistory() {
+    const scoredRounds = state.rounds
+      .map((round) => ({ round, matches: round.matches.filter(matchIsScored) }))
+      .filter((entry) => entry.matches.length > 0);
+    if (!scoredRounds.length) {
+      return `<p class="empty-note">Wedstrijdscores verschijnen hier zodra een uitslag is opgeslagen.</p>`;
+    }
+    return scoredRounds.map(({ round, matches }) => `
+      <section class="score-round">
+        <div class="score-round-heading">
+          <h3>Ronde ${round.number}</h3>
+          <span>${matches.length} ${matches.length === 1 ? "uitslag" : "uitslagen"}</span>
+        </div>
+        <div class="score-match-list">
+          ${matches.map((match) => {
+            const normalized = normalizeScore(match.score[0], match.score[1]);
+            const courtColor = `court-color-${((match.court - 1) % 4) + 1}`;
+            return `
+              <article class="score-match">
+                <div class="match-court">Baan ${match.court}</div>
+                ${renderTeamLine(match, 0, courtColor)}
+                ${renderTeamLine(match, 1, courtColor)}
+                <p class="normalized-score">Genormaliseerd <strong>${normalized[0]} – ${normalized[1]}</strong></p>
+              </article>
+            `;
+          }).join("")}
+        </div>
+      </section>
+    `).join("");
   }
 
   function timerDisplay(round) {
@@ -444,18 +482,17 @@
 
     elements.tournamentTitle.textContent = state.tournamentName;
     elements.tournamentSubtitle.textContent = `Ronde ${state.rounds.length} van ${ROUND_LIMIT} · maximaal 4 banen`;
-    elements.renameInput.value = state.tournamentName;
-    renderPlayers();
     renderStandings();
-    elements.roundList.innerHTML = state.rounds.map(renderRound).join("");
-    elements.roundsEmpty.hidden = state.rounds.length > 0;
+    const currentRound = state.rounds[state.rounds.length - 1];
+    elements.roundList.innerHTML = currentRound ? renderRound(currentRound) : "";
+    elements.roundsEmpty.hidden = Boolean(currentRound);
+    elements.scoreHistory.innerHTML = renderScoreHistory();
     elements.roundProgress.textContent = state.rounds.length
       ? `Ronde ${state.rounds.length} van ${ROUND_LIMIT}`
       : "Nog geen rondes";
 
     const previousComplete = state.rounds.length === 0 || roundIsComplete(state.rounds[state.rounds.length - 1]);
     const availableCount = state.players.filter((player) => player.active && !player.skipNextRound).length;
-    const nextRound = state.rounds.length + 1;
     const possiblePlayers = Math.min(16, Math.floor(availableCount / 4) * 4);
     const maxedOut = state.rounds.length >= ROUND_LIMIT;
     const canCreate = !maxedOut && previousComplete && possiblePlayers >= 4;
@@ -494,40 +531,6 @@
       render();
       showNotice(`Toernooi "${name}" is aangemaakt.`);
     }
-  }
-
-  function handleAddPlayer(event) {
-    event.preventDefault();
-    const name = elements.newPlayerName.value.trim();
-    if (!name) return;
-    if (state.players.some((player) => player.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"))) {
-      showNotice("Deze naam staat al in de deelnemerslijst.", true);
-      return;
-    }
-    state.players.push(newPlayer(name));
-    saveState();
-    elements.addPlayerForm.reset();
-    render();
-    showNotice(`${name} is toegevoegd en kan vanaf de volgende ronde meedoen.`);
-  }
-
-  function handleRename(event) {
-    event.preventDefault();
-    const name = elements.renameInput.value.trim();
-    if (!name) return showNotice("De toernooinaam mag niet leeg zijn.", true);
-    state.tournamentName = name;
-    saveState();
-    render();
-    showNotice("Toernooinaam aangepast.");
-  }
-
-  function handleNewTournament() {
-    if (!window.confirm("Een nieuw toernooi starten? Het huidige toernooi en de uitslagen worden vervangen.")) return;
-    state = emptyState();
-    saveState();
-    elements.createForm.reset();
-    render();
-    showNotice("Je kunt nu een nieuw toernooi aanmaken.");
   }
 
   function handleNewRound() {
@@ -598,32 +601,8 @@
     showNotice("De timer is teruggezet op 15 minuten.");
   }
 
-  function handlePlayerAction(button) {
-    const player = findPlayer(button.dataset.playerId);
-    if (!player) return showNotice("De deelnemer is niet gevonden.", true);
-    if (button.dataset.action === "toggle-active") {
-      player.active = !player.active;
-      if (!player.active) player.skipNextRound = false;
-      saveState();
-      render();
-      showNotice(player.active ? `${player.name} doet weer mee vanaf de volgende ronde.` : `${player.name} is afgemeld voor volgende rondes.`);
-      return;
-    }
-    player.skipNextRound = !player.skipNextRound;
-    saveState();
-    render();
-    showNotice(player.skipNextRound ? `${player.name} slaat de volgende ronde over.` : `${player.name} staat weer klaar voor de volgende ronde.`);
-  }
-
   elements.createForm.addEventListener("submit", handleCreate);
-  elements.addPlayerForm.addEventListener("submit", handleAddPlayer);
-  elements.renameForm.addEventListener("submit", handleRename);
-  elements.newTournament.addEventListener("click", handleNewTournament);
   elements.createRound.addEventListener("click", handleNewRound);
-  elements.playerList.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-action]");
-    if (button) handlePlayerAction(button);
-  });
   elements.roundList.addEventListener("submit", (event) => {
     const form = event.target.closest('form[data-action="score-match"]');
     if (!form) return;

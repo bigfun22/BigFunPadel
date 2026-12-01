@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#102b26">
+    <title>Toernooi bewerken · Padel Americano</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="index.html" aria-label="Terug naar het toernooi">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span>Padel<span class="brand-light"> Americano</span></span>
+      </a>
+      <span class="header-note">Configuratie</span>
+    </header>
+
+    <main class="page-shell">
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <section id="settings-error" class="panel error-panel" hidden>
+        <p class="eyebrow">Lokale gegevens</p>
+        <h1>Configuratie niet beschikbaar</h1>
+        <p id="settings-error-message"></p>
+        <a class="button button-secondary" href="index.html">Terug naar het toernooi</a>
+      </section>
+
+      <section id="no-tournament" class="panel empty-rounds" hidden>
+        <span class="empty-icon" aria-hidden="true">⚙</span>
+        <h1>Geen toernooi om te bewerken</h1>
+        <p>Maak eerst een toernooi aan.</p>
+        <a class="button button-primary settings-back" href="index.html">Naar het toernooi</a>
+      </section>
+
+      <section id="settings-content" hidden>
+        <div class="settings-heading">
+          <div>
+            <p class="eyebrow">Configuratie</p>
+            <h1>Toernooi bewerken</h1>
+            <p id="settings-subtitle" class="muted"></p>
+          </div>
+          <a class="button button-secondary" href="index.html">← Terug naar scores</a>
+        </div>
+
+        <div class="settings-grid">
+          <section class="panel settings-card">
+            <p class="eyebrow">Algemeen</p>
+            <h2>Toernooinaam</h2>
+            <form id="rename-form">
+              <label for="rename-input">Naam van het toernooi</label>
+              <div class="inline-form">
+                <input id="rename-input" maxlength="80" required>
+                <button class="button button-primary" type="submit">Opslaan</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel settings-card participants-card">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">Deelnemers</p>
+                <h2>Spelers beheren</h2>
+              </div>
+              <span id="player-count" class="count-badge"></span>
+            </div>
+            <form id="add-player-form" class="add-player-form">
+              <label class="sr-only" for="new-player-name">Naam nieuwe deelnemer</label>
+              <input id="new-player-name" maxlength="40" placeholder="Naam toevoegen" required>
+              <button class="button button-primary" type="submit" aria-label="Deelnemer toevoegen">+</button>
+            </form>
+            <p class="field-help">Aan- of afmelden geldt voor volgende rondes. Overslaan geldt alleen voor de eerstvolgende ronde.</p>
+            <ul id="player-list" class="player-list"></ul>
+            <div id="player-empty" class="empty-note" hidden>Nog geen deelnemers toegevoegd.</div>
+          </section>
+
+          <section class="panel settings-card new-event-card">
+            <p class="eyebrow">Opnieuw beginnen</p>
+            <h2>Nieuw toernooi</h2>
+            <p class="field-help">Dit vervangt het huidige toernooi en alle uitslagen die in deze browser zijn opgeslagen.</p>
+            <button id="new-tournament" class="button button-danger" type="button">Start nieuw toernooi</button>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Padel Americano</span>
+      <span>Gegevens worden lokaal in deze browser opgeslagen</span>
+    </footer>
+    <script src="config.js"></script>
+  </body>
+</html>
