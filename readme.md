@@ -13,8 +13,9 @@ Een Nederlandstalige webapp voor het organiseren van Americano-padeltoernooien. 
 - Normaliseer per wedstrijd de twee scores naar samen 32 punten. De puntenverhouding blijft gelijk; afronding zorgt ervoor dat de genormaliseerde scores samen altijd 32 zijn.
 - Alleen de huidige ronde wordt als speel- en invoerscherm getoond. Eerdere uitslagen blijven onder "Scores per ronde" staan.
 - Beheer toernooinaam en deelnemers op de aparte configuratiepagina via "Bewerken".
+- Het formulier voor een nieuw toernooi verschijnt pas nadat alle 8 rondes zijn afgerond of het toernooi tussentijds is beëindigd via "Bewerken".
 - Er is geen finaleronde.
-- Start na afloop eenvoudig een nieuw toernooi; dit vervangt het huidige toernooi in deze browser.
+- Een nieuw toernooi vervangt de huidige gegevens in deze browser; de oude uitslagen blijven staan totdat je het nieuwe toernooi start.
 
 Een volgende ronde kan worden gemaakt zodra alle wedstrijden van de huidige ronde een uitslag hebben. Een gelijke stand telt niet als winst. Een wedstrijd met 0–0 kan niet worden opgeslagen.
 

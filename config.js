@@ -16,7 +16,8 @@
     playerCount: document.querySelector("#player-count"),
     playerList: document.querySelector("#player-list"),
     playerEmpty: document.querySelector("#player-empty"),
-    newTournament: document.querySelector("#new-tournament"),
+    endTournament: document.querySelector("#end-tournament"),
+    endTournamentHelp: document.querySelector("#end-tournament-help"),
   };
 
   let state;
@@ -56,6 +57,13 @@
     }
   }
 
+  function tournamentIsFinished() {
+    const lastRound = state.rounds[state.rounds.length - 1];
+    return state.finished === true ||
+      (state.rounds.length >= 8 && lastRound && lastRound.matches.length > 0 &&
+        lastRound.matches.every((match) => Array.isArray(match.score) && match.score.length === 2));
+  }
+
   function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, (character) => ({
       "&": "&amp;",
@@ -91,11 +99,16 @@
 
   function render() {
     if (!state) return;
+    const finished = tournamentIsFinished();
     elements.noTournament.hidden = state.started;
     elements.content.hidden = !state.started;
     if (!state.started) return;
-    elements.subtitle.textContent = `${state.tournamentName} · ${state.rounds.length} van 8 rondes gespeeld`;
+    elements.subtitle.textContent = `${state.tournamentName} · ${state.rounds.length} van 8 rondes gespeeld${finished ? " · beëindigd" : ""}`;
     elements.renameInput.value = state.tournamentName;
+    elements.endTournament.hidden = finished;
+    elements.endTournamentHelp.textContent = finished
+      ? "Dit toernooi is beëindigd. De uitslagen blijven bewaard totdat je een nieuw toernooi start."
+      : "Beëindig het huidige toernooi tussentijds om daarna een nieuw toernooi te kunnen aanmaken. De uitslagen blijven bewaard totdat je het nieuwe toernooi start.";
     renderPlayers();
   }
 
@@ -142,9 +155,15 @@
     showMessage(player.skipNextRound ? `${player.name} slaat de volgende ronde over.` : `${player.name} staat weer klaar voor de volgende ronde.`);
   });
 
-  elements.newTournament.addEventListener("click", () => {
-    if (!window.confirm("Een nieuw toernooi starten? Het huidige toernooi en de uitslagen worden vervangen.")) return;
-    state = { version: 1, started: false, tournamentName: "", players: [], rounds: [] };
+  elements.endTournament.addEventListener("click", () => {
+    if (tournamentIsFinished()) return;
+    if (!window.confirm("Dit toernooi tussentijds beëindigen? De uitslagen blijven bewaard en je kunt daarna een nieuw toernooi aanmaken.")) return;
+    const currentRound = state.rounds[state.rounds.length - 1];
+    if (currentRound && currentRound.timerEndsAt) {
+      currentRound.remainingMs = Math.max(0, currentRound.timerEndsAt - Date.now());
+      currentRound.timerEndsAt = null;
+    }
+    state.finished = true;
     if (!saveState()) return;
     window.location.href = "index.html";
   });

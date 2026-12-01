@@ -31,13 +31,14 @@
   let noticeTimeout;
 
   function emptyState() {
-    return { version: 1, started: false, tournamentName: "", players: [], rounds: [] };
+    return { version: 1, started: false, finished: false, tournamentName: "", players: [], rounds: [] };
   }
 
   function validState(value) {
     return value &&
       value.version === 1 &&
       typeof value.started === "boolean" &&
+      (value.finished === undefined || typeof value.finished === "boolean") &&
       typeof value.tournamentName === "string" &&
       Array.isArray(value.players) &&
       Array.isArray(value.rounds);
@@ -122,6 +123,12 @@
 
   function roundIsComplete(round) {
     return round.matches.length > 0 && round.matches.every(matchIsScored);
+  }
+
+  function tournamentIsFinished() {
+    const lastRound = state.rounds[state.rounds.length - 1];
+    return state.finished === true ||
+      (state.rounds.length >= ROUND_LIMIT && lastRound && roundIsComplete(lastRound));
   }
 
   function participantCounts() {
@@ -349,7 +356,8 @@
   function renderMatch(match, round) {
     const scored = matchIsScored(match);
     const normalized = scored ? normalizeScore(match.score[0], match.score[1]) : null;
-    const timerCanRun = round.number === state.rounds.length && !roundIsComplete(round);
+    const roundCanBeEdited = round.number === state.rounds.length && !tournamentIsFinished();
+    const timerCanRun = roundCanBeEdited && !roundIsComplete(round);
     const courtColor = `court-color-${((match.court - 1) % 4) + 1}`;
     return `
       <article class="match-card">
@@ -367,6 +375,7 @@
             <button class="button button-secondary" type="submit">Wijzig</button>
           </form>` : ""}
         ` : `
+          ${roundCanBeEdited ? `
           <form class="match-score-form" data-action="score-match" data-round="${round.number}" data-court="${match.court}">
             <label class="sr-only" for="score-a-${round.number}-${match.court}">Score eerste team</label>
             <input id="score-a-${round.number}-${match.court}" class="score-input" type="number" min="0" step="1" placeholder="0" required>
@@ -375,6 +384,7 @@
             <input id="score-b-${round.number}-${match.court}" class="score-input" type="number" min="0" step="1" placeholder="0" required>
             <button class="button button-primary" type="submit">Opslaan</button>
           </form>
+          ` : `<p class="round-state">Niet gespeeld</p>`}
         `}
       </article>
     `;
@@ -425,7 +435,8 @@
     const completedMatches = round.matches.filter(matchIsScored).length;
     const complete = roundIsComplete(round);
     const isCurrent = round.number === state.rounds.length;
-    const timerControls = isCurrent && !complete ? `
+    const finished = tournamentIsFinished();
+    const timerControls = isCurrent && !complete && !finished ? `
       <div class="timer-box">
         <span class="timer-value" data-timer="${round.number}">${timerDisplay(round)}</span>
         <button class="button button-secondary" type="button" data-action="toggle-timer" data-round="${round.number}">
@@ -433,7 +444,7 @@
         </button>
         <button class="button button-secondary" type="button" data-action="reset-timer" data-round="${round.number}">Reset</button>
       </div>
-    ` : `<span class="round-state">${complete ? "Ronde afgerond" : `${completedMatches}/${round.matches.length} uitslagen`}</span>`;
+    ` : `<span class="round-state">${finished && !complete ? "Toernooi beëindigd" : complete ? "Ronde afgerond" : `${completedMatches}/${round.matches.length} uitslagen`}</span>`;
     const byePlayers = (round.sittingOut || []).map(findPlayer).filter(Boolean);
     return `
       <section class="panel round-card">
@@ -476,12 +487,15 @@
       return;
     }
     elements.storageError.hidden = true;
-    elements.createSection.hidden = state.started;
+    const finished = tournamentIsFinished();
+    elements.createSection.hidden = state.started && !finished;
     elements.tournamentSection.hidden = !state.started;
     if (!state.started) return;
 
     elements.tournamentTitle.textContent = state.tournamentName;
-    elements.tournamentSubtitle.textContent = `Ronde ${state.rounds.length} van ${ROUND_LIMIT} · maximaal 4 banen`;
+    elements.tournamentSubtitle.textContent = finished
+      ? `${state.rounds.length} van ${ROUND_LIMIT} rondes · toernooi beëindigd`
+      : `Ronde ${state.rounds.length} van ${ROUND_LIMIT} · maximaal 4 banen`;
     renderStandings();
     const currentRound = state.rounds[state.rounds.length - 1];
     elements.roundList.innerHTML = currentRound ? renderRound(currentRound) : "";
@@ -495,10 +509,13 @@
     const availableCount = state.players.filter((player) => player.active && !player.skipNextRound).length;
     const possiblePlayers = Math.min(16, Math.floor(availableCount / 4) * 4);
     const maxedOut = state.rounds.length >= ROUND_LIMIT;
-    const canCreate = !maxedOut && previousComplete && possiblePlayers >= 4;
+    const canCreate = !finished && !maxedOut && previousComplete && possiblePlayers >= 4;
     elements.createRound.disabled = !canCreate;
     elements.availabilitySummary.textContent = `${availableCount} klaar om mee te doen`;
-    if (maxedOut) {
+    if (finished) {
+      elements.roundHelp.textContent = "Het toernooi is beëindigd. Je kunt bovenaan een nieuw toernooi aanmaken.";
+      elements.createRound.textContent = "Toernooi beëindigd";
+    } else if (maxedOut) {
       elements.roundHelp.textContent = "Alle 8 rondes zijn gespeeld. Er is geen finaleronde.";
       elements.createRound.textContent = "Toernooi afgerond";
     } else if (!previousComplete && state.rounds.length) {
@@ -516,6 +533,10 @@
 
   function handleCreate(event) {
     event.preventDefault();
+    if (state.started && !tournamentIsFinished()) {
+      return showNotice("Een nieuw toernooi kan pas worden aangemaakt nadat het huidige toernooi is beëindigd.", true);
+    }
+    if (state.started && !window.confirm("Een nieuw toernooi starten? Het huidige toernooi en de uitslagen worden vervangen.")) return;
     const form = new FormData(elements.createForm);
     const name = String(form.get("tournamentName") || "").trim();
     const names = uniqueNames(String(form.get("players") || ""));
@@ -534,7 +555,7 @@
   }
 
   function handleNewRound() {
-    if (state.rounds.length >= ROUND_LIMIT) return;
+    if (tournamentIsFinished() || state.rounds.length >= ROUND_LIMIT) return;
     if (state.rounds.length && !roundIsComplete(state.rounds[state.rounds.length - 1])) {
       return showNotice("Vul eerst alle uitslagen van de huidige ronde in.", true);
     }
@@ -555,6 +576,7 @@
   }
 
   function handleScore(form) {
+    if (tournamentIsFinished()) return showNotice("Dit toernooi is beëindigd; uitslagen kunnen niet meer worden gewijzigd.", true);
     const roundNumber = Number(form.dataset.round);
     const court = Number(form.dataset.court);
     const round = state.rounds.find((item) => item.number === roundNumber);
@@ -572,12 +594,14 @@
       round.remainingMs = Math.max(0, round.timerEndsAt - Date.now());
       round.timerEndsAt = null;
     }
+    if (round.number >= ROUND_LIMIT && roundIsComplete(round)) state.finished = true;
     saveState();
     render();
     showNotice("Uitslag opgeslagen en ranglijst bijgewerkt.");
   }
 
   function toggleTimer(roundNumber) {
+    if (tournamentIsFinished()) return;
     const round = state.rounds.find((item) => item.number === roundNumber);
     if (!round || roundIsComplete(round)) return;
     if (round.timerEndsAt) {
@@ -592,6 +616,7 @@
   }
 
   function resetTimer(roundNumber) {
+    if (tournamentIsFinished()) return;
     const round = state.rounds.find((item) => item.number === roundNumber);
     if (!round || roundIsComplete(round)) return;
     round.timerEndsAt = null;
