@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#102b26">
+    <title>Padel Americano</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#" aria-label="Padel Americano startpagina">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span>Padel<span class="brand-light"> Americano</span></span>
+      </a>
+      <span class="header-note">Toernooibeheer</span>
+    </header>
+
+    <main class="page-shell">
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <section id="storage-error" class="panel error-panel" hidden>
+        <p class="eyebrow">Lokale gegevens</p>
+        <h1>Toernooi kon niet worden geladen</h1>
+        <p id="storage-error-message"></p>
+        <button id="reset-storage" class="button button-danger" type="button">Wis lokale toernooigegevens</button>
+      </section>
+
+      <section id="create-section" class="welcome-layout" hidden>
+        <div class="welcome-copy">
+          <p class="eyebrow">Americano, zonder gedoe</p>
+          <h1>Een soepel<br><span>padeltoernooi.</span></h1>
+          <p class="welcome-text">Maak de rondes, houd de scores bij en zie direct wie bovenaan staat. Partners wisselen elke ronde; er is geen finaleronde.</p>
+          <div class="rule-pills">
+            <span>8 rondes</span>
+            <span>15 minuten per ronde</span>
+            <span>Max. 4 banen</span>
+          </div>
+        </div>
+        <form id="create-form" class="panel create-form">
+          <p class="eyebrow">Nieuw toernooi</p>
+          <h2>Begin met de basis</h2>
+          <label for="new-tournament-name">Toernooinaam</label>
+          <input id="new-tournament-name" name="tournamentName" maxlength="80" placeholder="Bijvoorbeeld: Vrijdagavond Americano" required>
+          <label for="initial-players">Deelnemers</label>
+          <textarea id="initial-players" name="players" rows="7" placeholder="Eén naam per regel" required></textarea>
+          <p class="field-help">Je kunt later deelnemers toevoegen of laten stoppen. Er zijn minimaal 4 deelnemers nodig om de eerste ronde te maken.</p>
+          <button class="button button-primary button-wide" type="submit">Maak toernooi aan <span aria-hidden="true">→</span></button>
+        </form>
+      </section>
+
+      <section id="tournament-section" hidden>
+        <div class="tournament-heading">
+          <div>
+            <p class="eyebrow">Jouw toernooi</p>
+            <h1 id="tournament-title"></h1>
+            <p id="tournament-subtitle" class="muted"></p>
+          </div>
+          <div class="tournament-tools">
+            <form id="rename-form" class="rename-form">
+              <label for="rename-input">Toernooinaam aanpassen</label>
+              <div class="inline-form">
+                <input id="rename-input" maxlength="80" required>
+                <button class="button button-secondary" type="submit">Opslaan</button>
+              </div>
+            </form>
+            <button id="new-tournament" class="button button-danger" type="button">Nieuw toernooi</button>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <aside class="sidebar">
+            <section class="panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Deelnemers</p>
+                  <h2>Spelerslijst</h2>
+                </div>
+                <span id="player-count" class="count-badge"></span>
+              </div>
+              <form id="add-player-form" class="add-player-form">
+                <label class="sr-only" for="new-player-name">Naam nieuwe deelnemer</label>
+                <input id="new-player-name" maxlength="40" placeholder="Naam toevoegen" required>
+                <button class="button button-primary" type="submit" aria-label="Deelnemer toevoegen">+</button>
+              </form>
+              <p class="field-help">Aan- of afmelden geldt voor volgende rondes.</p>
+              <ul id="player-list" class="player-list"></ul>
+              <div id="player-empty" class="empty-note" hidden>Nog geen deelnemers toegevoegd.</div>
+            </section>
+
+            <section class="panel standings-panel">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Stand</p>
+                  <h2>Ranglijst</h2>
+                </div>
+                <span class="standings-rule">Winst → punten</span>
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>#</th><th>Speler</th><th>W</th><th>Ptn</th></tr>
+                  </thead>
+                  <tbody id="standings-body"></tbody>
+                </table>
+              </div>
+              <p class="field-help">Eerst telt het aantal gewonnen wedstrijden. Bij gelijkstand beslissen genormaliseerde punten.</p>
+            </section>
+          </aside>
+
+          <section class="rounds-column">
+            <div class="panel rounds-control">
+              <div class="section-heading">
+                <div>
+                  <p class="eyebrow">Wedstrijdschema</p>
+                  <h2 id="round-progress">Nog geen rondes</h2>
+                </div>
+                <span class="duration-badge">15 min</span>
+              </div>
+              <p id="round-help" class="field-help"></p>
+              <div class="round-actions">
+                <button id="create-round" class="button button-primary" type="button">Maak volgende ronde <span aria-hidden="true">→</span></button>
+                <span id="availability-summary" class="muted"></span>
+              </div>
+            </div>
+            <div id="round-list" class="round-list"></div>
+            <div id="rounds-empty" class="panel empty-rounds" hidden>
+              <span class="empty-icon" aria-hidden="true">01</span>
+              <h3>De eerste ronde begint hier</h3>
+              <p>Controleer wie meedoet en maak daarna het eerste schema.</p>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <span>Padel Americano</span>
+      <span>Gegevens worden lokaal in deze browser opgeslagen</span>
+    </footer>
+    <script src="app.js"></script>
+  </body>
+</html>

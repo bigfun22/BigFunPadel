@@ -1,0 +1,656 @@
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "padel-americano-tournament-v1";
+  const ROUND_LIMIT = 8;
+  const ROUND_DURATION_MS = 15 * 60 * 1000;
+  const POINTS_PER_MATCH = 32;
+
+  const elements = {
+    notice: document.querySelector("#notice"),
+    storageError: document.querySelector("#storage-error"),
+    storageErrorMessage: document.querySelector("#storage-error-message"),
+    resetStorage: document.querySelector("#reset-storage"),
+    createSection: document.querySelector("#create-section"),
+    createForm: document.querySelector("#create-form"),
+    tournamentSection: document.querySelector("#tournament-section"),
+    tournamentTitle: document.querySelector("#tournament-title"),
+    tournamentSubtitle: document.querySelector("#tournament-subtitle"),
+    renameForm: document.querySelector("#rename-form"),
+    renameInput: document.querySelector("#rename-input"),
+    newTournament: document.querySelector("#new-tournament"),
+    addPlayerForm: document.querySelector("#add-player-form"),
+    newPlayerName: document.querySelector("#new-player-name"),
+    playerCount: document.querySelector("#player-count"),
+    playerList: document.querySelector("#player-list"),
+    playerEmpty: document.querySelector("#player-empty"),
+    standingsBody: document.querySelector("#standings-body"),
+    roundProgress: document.querySelector("#round-progress"),
+    roundHelp: document.querySelector("#round-help"),
+    createRound: document.querySelector("#create-round"),
+    availabilitySummary: document.querySelector("#availability-summary"),
+    roundList: document.querySelector("#round-list"),
+    roundsEmpty: document.querySelector("#rounds-empty"),
+  };
+
+  let state;
+  let loadError = null;
+  let noticeTimeout;
+
+  function emptyState() {
+    return { version: 1, started: false, tournamentName: "", players: [], rounds: [] };
+  }
+
+  function validState(value) {
+    return value &&
+      value.version === 1 &&
+      typeof value.started === "boolean" &&
+      typeof value.tournamentName === "string" &&
+      Array.isArray(value.players) &&
+      Array.isArray(value.rounds);
+  }
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return emptyState();
+      const parsed = JSON.parse(saved);
+      if (!validState(parsed)) throw new Error("De opgeslagen gegevens hebben een onbekende indeling.");
+      return parsed;
+    } catch (error) {
+      if (error instanceof SyntaxError || error instanceof TypeError || error instanceof Error) {
+        loadError = error.message || "De browser kon de opgeslagen gegevens niet lezen.";
+      } else {
+        loadError = "De browser kon de opgeslagen gegevens niet lezen.";
+      }
+      return null;
+    }
+  }
+
+  function saveState() {
+    if (!state || loadError) return false;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
+    } catch (error) {
+      showNotice(`Opslaan is mislukt: ${error.message || "browseropslag is niet beschikbaar."}`, true);
+      return false;
+    }
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[character]);
+  }
+
+  function makeId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function newPlayer(name) {
+    return { id: makeId(), name, active: true, skipNextRound: false };
+  }
+
+  function showNotice(message, isError = false) {
+    window.clearTimeout(noticeTimeout);
+    elements.notice.textContent = message;
+    elements.notice.classList.toggle("notice-error", isError);
+    elements.notice.hidden = false;
+    noticeTimeout = window.setTimeout(() => { elements.notice.hidden = true; }, 5000);
+  }
+
+  function uniqueNames(rawNames) {
+    const names = rawNames.split(/\r?\n/).map((name) => name.trim()).filter(Boolean);
+    const seen = new Set();
+    const unique = [];
+    for (const name of names) {
+      const normalized = name.toLocaleLowerCase("nl");
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        unique.push(name);
+      }
+    }
+    return unique;
+  }
+
+  function findPlayer(playerId) {
+    return state.players.find((player) => player.id === playerId);
+  }
+
+  function matchIsScored(match) {
+    return Array.isArray(match.score) && match.score.length === 2;
+  }
+
+  function roundIsComplete(round) {
+    return round.matches.length > 0 && round.matches.every(matchIsScored);
+  }
+
+  function participantCounts() {
+    const counts = new Map(state.players.map((player) => [player.id, 0]));
+    for (const round of state.rounds) {
+      for (const match of round.matches) {
+        for (const team of match.teams) {
+          for (const playerId of team) counts.set(playerId, (counts.get(playerId) || 0) + 1);
+        }
+      }
+    }
+    return counts;
+  }
+
+  function normalizeScore(scoreA, scoreB) {
+    const total = scoreA + scoreB;
+    if (total <= 0) return null;
+    const normalizedA = Math.round((scoreA / total) * POINTS_PER_MATCH);
+    return [normalizedA, POINTS_PER_MATCH - normalizedA];
+  }
+
+  function playerStats() {
+    const stats = new Map(state.players.map((player) => [
+      player.id,
+      { player, wins: 0, points: 0, played: 0 },
+    ]));
+    for (const round of state.rounds) {
+      for (const match of round.matches) {
+        if (!matchIsScored(match)) continue;
+        const [scoreA, scoreB] = match.score;
+        const normalized = normalizeScore(scoreA, scoreB);
+        if (!normalized) continue;
+        for (const id of match.teams[0]) {
+          const stat = stats.get(id);
+          if (!stat) continue;
+          stat.points += normalized[0];
+          stat.played += 1;
+          if (scoreA > scoreB) stat.wins += 1;
+        }
+        for (const id of match.teams[1]) {
+          const stat = stats.get(id);
+          if (!stat) continue;
+          stat.points += normalized[1];
+          stat.played += 1;
+          if (scoreB > scoreA) stat.wins += 1;
+        }
+      }
+    }
+    return [...stats.values()].sort((a, b) =>
+      b.wins - a.wins || b.points - a.points || a.player.name.localeCompare(b.player.name, "nl"),
+    );
+  }
+
+  function pairKey(playerA, playerB) {
+    return [playerA, playerB].sort().join("|");
+  }
+
+  function countKey(map, key) {
+    return map.get(key) || 0;
+  }
+
+  function historyCounts() {
+    const partners = new Map();
+    const opponents = new Map();
+    for (const round of state.rounds) {
+      for (const match of round.matches) {
+        const [teamA, teamB] = match.teams;
+        const aKey = pairKey(teamA[0], teamA[1]);
+        const bKey = pairKey(teamB[0], teamB[1]);
+        partners.set(aKey, countKey(partners, aKey) + 1);
+        partners.set(bKey, countKey(partners, bKey) + 1);
+        for (const playerA of teamA) {
+          for (const playerB of teamB) {
+            const key = pairKey(playerA, playerB);
+            opponents.set(key, countKey(opponents, key) + 1);
+          }
+        }
+      }
+    }
+    return { partners, opponents };
+  }
+
+  function shuffle(items) {
+    const result = items.slice();
+    for (let index = result.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.floor(Math.random() * (index + 1));
+      [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
+    }
+    return result;
+  }
+
+  function arrangeFour(players, history) {
+    const [a, b, c, d] = players;
+    const arrangements = shuffle([
+      [[a, b], [c, d]],
+      [[a, c], [b, d]],
+      [[a, d], [b, c]],
+    ]);
+    let best = arrangements[0];
+    let bestCost = Infinity;
+    for (const teams of arrangements) {
+      const partnerCost =
+        countKey(history.partners, pairKey(teams[0][0], teams[0][1])) +
+        countKey(history.partners, pairKey(teams[1][0], teams[1][1]));
+      let opponentCost = 0;
+      for (const playerA of teams[0]) {
+        for (const playerB of teams[1]) {
+          opponentCost += countKey(history.opponents, pairKey(playerA, playerB));
+        }
+      }
+      const cost = partnerCost * 8 + opponentCost;
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = teams;
+      }
+    }
+    return best;
+  }
+
+  function makeSchedule(players) {
+    const history = historyCounts();
+    let bestMatches = null;
+    let bestCost = Infinity;
+    for (let attempt = 0; attempt < 60; attempt += 1) {
+      const shuffled = shuffle(players);
+      const matches = [];
+      let cost = 0;
+      for (let index = 0; index < shuffled.length; index += 4) {
+        const [teamA, teamB] = arrangeFour(shuffled.slice(index, index + 4), history);
+        cost +=
+          countKey(history.partners, pairKey(teamA[0], teamA[1])) * 8 +
+          countKey(history.partners, pairKey(teamB[0], teamB[1])) * 8;
+        for (const playerA of teamA) {
+          for (const playerB of teamB) cost += countKey(history.opponents, pairKey(playerA, playerB));
+        }
+        matches.push({
+          court: matches.length + 1,
+          teams: [teamA.map((player) => player.id), teamB.map((player) => player.id)],
+          score: null,
+        });
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestMatches = matches;
+      }
+    }
+    return bestMatches || [];
+  }
+
+  function chooseParticipants() {
+    const counts = participantCounts();
+    const roundCount = state.rounds.length;
+    const skipped = state.players.filter((player) => player.active && player.skipNextRound);
+    const eligible = state.players.filter((player) => player.active && !player.skipNextRound);
+    const tieBreak = new Map(eligible.map((player) => [player.id, Math.random()]));
+    eligible.sort((a, b) => {
+      const playedDifference = countKey(counts, a.id) - countKey(counts, b.id);
+      if (playedDifference) return playedDifference;
+      const byesA = roundCount - countKey(counts, a.id);
+      const byesB = roundCount - countKey(counts, b.id);
+      return byesB - byesA || tieBreak.get(a.id) - tieBreak.get(b.id);
+    });
+    const playersInRound = Math.min(16, Math.floor(eligible.length / 4) * 4);
+    return {
+      selected: eligible.slice(0, playersInRound),
+      sittingOut: [...eligible.slice(playersInRound), ...skipped],
+    };
+  }
+
+  function renderPlayers() {
+    elements.playerCount.textContent = `${state.players.length} ${state.players.length === 1 ? "speler" : "spelers"}`;
+    elements.playerEmpty.hidden = state.players.length > 0;
+    elements.playerList.innerHTML = state.players.map((player) => `
+      <li class="player-row">
+        <span class="player-name" title="${escapeHtml(player.name)}">${escapeHtml(player.name)}</span>
+        <span class="player-state">
+          <button class="button ${player.active ? "button-active" : "button-inactive"}" type="button" data-action="toggle-active" data-player-id="${escapeHtml(player.id)}" aria-pressed="${player.active}">
+            ${player.active ? "Meedoen" : "Gestopt"}
+          </button>
+          ${player.active ? `<button class="button ${player.skipNextRound ? "button-skip-on" : "button-skip"}" type="button" data-action="toggle-skip" data-player-id="${escapeHtml(player.id)}" aria-pressed="${player.skipNextRound}">
+            ${player.skipNextRound ? "Overgeslagen" : "Sla ronde over"}
+          </button>` : ""}
+        </span>
+      </li>
+    `).join("");
+  }
+
+  function renderStandings() {
+    const stats = playerStats();
+    if (stats.length === 0) {
+      elements.standingsBody.innerHTML = `<tr><td class="standings-empty" colspan="4">Voeg deelnemers toe om de ranglijst te zien.</td></tr>`;
+      return;
+    }
+    elements.standingsBody.innerHTML = stats.map((stat, index) => `
+      <tr>
+        <td>${index + 1}</td>
+        <td title="${escapeHtml(stat.player.name)}">${escapeHtml(stat.player.name)}</td>
+        <td>${stat.wins}</td>
+        <td>${stat.points}</td>
+      </tr>
+    `).join("");
+  }
+
+  function renderMatch(match, round) {
+    const teamA = match.teams[0].map(findPlayer).filter(Boolean);
+    const teamB = match.teams[1].map(findPlayer).filter(Boolean);
+    const scored = matchIsScored(match);
+    const normalized = scored ? normalizeScore(match.score[0], match.score[1]) : null;
+    const timerCanRun = round.number === state.rounds.length && !roundIsComplete(round);
+    return `
+      <article class="match-card">
+        <div class="match-court">Baan ${match.court}</div>
+        <div class="team-line">
+          <span class="team-players">${teamA.map((player) => escapeHtml(player.name)).join(" &amp; ")}</span>
+          ${scored ? `<strong>${match.score[0]}</strong>` : ""}
+        </div>
+        <div class="team-line">
+          <span class="team-players">${teamB.map((player) => escapeHtml(player.name)).join(" &amp; ")}</span>
+          ${scored ? `<strong>${match.score[1]}</strong>` : ""}
+        </div>
+        ${scored ? `
+          <p class="normalized-score">Genormaliseerd <strong>${normalized[0]} – ${normalized[1]}</strong></p>
+          ${timerCanRun ? `<form class="match-score-form" data-action="score-match" data-round="${round.number}" data-court="${match.court}">
+            <label class="sr-only" for="score-a-${round.number}-${match.court}">Score eerste team</label>
+            <input id="score-a-${round.number}-${match.court}" class="score-input" type="number" min="0" step="1" value="${match.score[0]}" required>
+            <span class="score-separator">–</span>
+            <label class="sr-only" for="score-b-${round.number}-${match.court}">Score tweede team</label>
+            <input id="score-b-${round.number}-${match.court}" class="score-input" type="number" min="0" step="1" value="${match.score[1]}" required>
+            <button class="button button-secondary" type="submit">Wijzig</button>
+          </form>` : ""}
+        ` : `
+          <form class="match-score-form" data-action="score-match" data-round="${round.number}" data-court="${match.court}">
+            <label class="sr-only" for="score-a-${round.number}-${match.court}">Score eerste team</label>
+            <input id="score-a-${round.number}-${match.court}" class="score-input" type="number" min="0" step="1" placeholder="0" required>
+            <span class="score-separator">–</span>
+            <label class="sr-only" for="score-b-${round.number}-${match.court}">Score tweede team</label>
+            <input id="score-b-${round.number}-${match.court}" class="score-input" type="number" min="0" step="1" placeholder="0" required>
+            <button class="button button-primary" type="submit">Opslaan</button>
+          </form>
+        `}
+      </article>
+    `;
+  }
+
+  function timerDisplay(round) {
+    const remaining = round.timerEndsAt
+      ? Math.max(0, round.timerEndsAt - Date.now())
+      : Math.max(0, round.remainingMs);
+    const seconds = Math.ceil(remaining / 1000);
+    const minutesPart = Math.floor(seconds / 60).toString().padStart(2, "0");
+    const secondsPart = (seconds % 60).toString().padStart(2, "0");
+    return `${minutesPart}:${secondsPart}`;
+  }
+
+  function renderRound(round) {
+    const completedMatches = round.matches.filter(matchIsScored).length;
+    const complete = roundIsComplete(round);
+    const isCurrent = round.number === state.rounds.length;
+    const timerControls = isCurrent && !complete ? `
+      <div class="timer-box">
+        <span class="timer-value" data-timer="${round.number}">${timerDisplay(round)}</span>
+        <button class="button button-secondary" type="button" data-action="toggle-timer" data-round="${round.number}">
+          ${round.timerEndsAt ? "Pauzeren" : "Start timer"}
+        </button>
+        <button class="button button-secondary" type="button" data-action="reset-timer" data-round="${round.number}">Reset</button>
+      </div>
+    ` : `<span class="round-state">${complete ? "Ronde afgerond" : `${completedMatches}/${round.matches.length} uitslagen`}</span>`;
+    const byePlayers = (round.sittingOut || []).map(findPlayer).filter(Boolean);
+    return `
+      <section class="panel round-card">
+        <div class="round-header">
+          <div class="round-title">
+            <span class="round-number">${String(round.number).padStart(2, "0")}</span>
+            <div><h3>Ronde ${round.number}</h3><p>${round.matches.length} ${round.matches.length === 1 ? "wedstrijd" : "wedstrijden"} · 15 minuten</p></div>
+          </div>
+          ${timerControls}
+        </div>
+        <div class="match-list">${round.matches.map((match) => renderMatch(match, round)).join("")}</div>
+        ${byePlayers.length ? `<p class="bye-note"><strong>Rust deze ronde:</strong> ${byePlayers.map((player) => escapeHtml(player.name)).join(", ")}</p>` : ""}
+      </section>
+    `;
+  }
+
+  function updateTimerDisplays() {
+    if (!state || !state.rounds.length) return;
+    for (const round of state.rounds) {
+      if (!round.timerEndsAt) continue;
+      const display = document.querySelector(`[data-timer="${round.number}"]`);
+      const remaining = Math.max(0, round.timerEndsAt - Date.now());
+      if (display) display.textContent = timerDisplay(round);
+      if (remaining === 0) {
+        round.remainingMs = 0;
+        round.timerEndsAt = null;
+        saveState();
+        render();
+        return;
+      }
+    }
+  }
+
+  function render() {
+    if (loadError) {
+      elements.storageError.hidden = false;
+      elements.storageErrorMessage.textContent = `${loadError} De gegevens zijn niet overschreven. Wis ze alleen als je opnieuw wilt beginnen.`;
+      elements.createSection.hidden = true;
+      elements.tournamentSection.hidden = true;
+      return;
+    }
+    elements.storageError.hidden = true;
+    elements.createSection.hidden = state.started;
+    elements.tournamentSection.hidden = !state.started;
+    if (!state.started) return;
+
+    elements.tournamentTitle.textContent = state.tournamentName;
+    elements.tournamentSubtitle.textContent = `Ronde ${state.rounds.length} van ${ROUND_LIMIT} · maximaal 4 banen`;
+    elements.renameInput.value = state.tournamentName;
+    renderPlayers();
+    renderStandings();
+    elements.roundList.innerHTML = state.rounds.map(renderRound).join("");
+    elements.roundsEmpty.hidden = state.rounds.length > 0;
+    elements.roundProgress.textContent = state.rounds.length
+      ? `Ronde ${state.rounds.length} van ${ROUND_LIMIT}`
+      : "Nog geen rondes";
+
+    const previousComplete = state.rounds.length === 0 || roundIsComplete(state.rounds[state.rounds.length - 1]);
+    const availableCount = state.players.filter((player) => player.active && !player.skipNextRound).length;
+    const nextRound = state.rounds.length + 1;
+    const possiblePlayers = Math.min(16, Math.floor(availableCount / 4) * 4);
+    const maxedOut = state.rounds.length >= ROUND_LIMIT;
+    const canCreate = !maxedOut && previousComplete && possiblePlayers >= 4;
+    elements.createRound.disabled = !canCreate;
+    elements.availabilitySummary.textContent = `${availableCount} klaar om mee te doen`;
+    if (maxedOut) {
+      elements.roundHelp.textContent = "Alle 8 rondes zijn gespeeld. Er is geen finaleronde.";
+      elements.createRound.textContent = "Toernooi afgerond";
+    } else if (!previousComplete && state.rounds.length) {
+      elements.roundHelp.textContent = "Vul eerst alle uitslagen van de huidige ronde in om de volgende ronde te maken.";
+      elements.createRound.innerHTML = "Maak volgende ronde <span aria-hidden=\"true\">→</span>";
+    } else if (possiblePlayers < 4) {
+      elements.roundHelp.textContent = "Er zijn minimaal 4 actieve deelnemers nodig om een ronde te maken.";
+      elements.createRound.innerHTML = "Maak volgende ronde <span aria-hidden=\"true\">→</span>";
+    } else {
+      const restCount = Math.max(0, availableCount - possiblePlayers);
+      elements.roundHelp.textContent = `${possiblePlayers} deelnemers worden ingedeeld op maximaal 4 banen.${restCount ? ` ${restCount} deelnemer(s) rusten; rustbeurten worden eerlijk verdeeld.` : ""}`;
+      elements.createRound.innerHTML = "Maak volgende ronde <span aria-hidden=\"true\">→</span>";
+    }
+  }
+
+  function handleCreate(event) {
+    event.preventDefault();
+    const form = new FormData(elements.createForm);
+    const name = String(form.get("tournamentName") || "").trim();
+    const names = uniqueNames(String(form.get("players") || ""));
+    if (!name) return showNotice("Vul een toernooinaam in.", true);
+    if (names.length < 4) return showNotice("Voeg minimaal 4 verschillende deelnemers toe om het toernooi te starten.", true);
+    state = {
+      ...emptyState(),
+      started: true,
+      tournamentName: name,
+      players: names.map(newPlayer),
+    };
+    if (saveState()) {
+      render();
+      showNotice(`Toernooi "${name}" is aangemaakt.`);
+    }
+  }
+
+  function handleAddPlayer(event) {
+    event.preventDefault();
+    const name = elements.newPlayerName.value.trim();
+    if (!name) return;
+    if (state.players.some((player) => player.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"))) {
+      showNotice("Deze naam staat al in de deelnemerslijst.", true);
+      return;
+    }
+    state.players.push(newPlayer(name));
+    saveState();
+    elements.addPlayerForm.reset();
+    render();
+    showNotice(`${name} is toegevoegd en kan vanaf de volgende ronde meedoen.`);
+  }
+
+  function handleRename(event) {
+    event.preventDefault();
+    const name = elements.renameInput.value.trim();
+    if (!name) return showNotice("De toernooinaam mag niet leeg zijn.", true);
+    state.tournamentName = name;
+    saveState();
+    render();
+    showNotice("Toernooinaam aangepast.");
+  }
+
+  function handleNewTournament() {
+    if (!window.confirm("Een nieuw toernooi starten? Het huidige toernooi en de uitslagen worden vervangen.")) return;
+    state = emptyState();
+    saveState();
+    elements.createForm.reset();
+    render();
+    showNotice("Je kunt nu een nieuw toernooi aanmaken.");
+  }
+
+  function handleNewRound() {
+    if (state.rounds.length >= ROUND_LIMIT) return;
+    if (state.rounds.length && !roundIsComplete(state.rounds[state.rounds.length - 1])) {
+      return showNotice("Vul eerst alle uitslagen van de huidige ronde in.", true);
+    }
+    const { selected, sittingOut } = chooseParticipants();
+    if (selected.length < 4) return showNotice("Er zijn minimaal 4 actieve deelnemers nodig voor een ronde.", true);
+    const round = {
+      number: state.rounds.length + 1,
+      matches: makeSchedule(selected),
+      sittingOut: sittingOut.map((player) => player.id),
+      remainingMs: ROUND_DURATION_MS,
+      timerEndsAt: null,
+    };
+    state.rounds.push(round);
+    for (const player of state.players) player.skipNextRound = false;
+    saveState();
+    render();
+    showNotice(`Ronde ${round.number} is ingedeeld op ${round.matches.length} baan${round.matches.length === 1 ? "" : "en"}.`);
+  }
+
+  function handleScore(form) {
+    const roundNumber = Number(form.dataset.round);
+    const court = Number(form.dataset.court);
+    const round = state.rounds.find((item) => item.number === roundNumber);
+    const match = round && round.matches.find((item) => item.court === court);
+    if (!match) return showNotice("Deze wedstrijd is niet gevonden.", true);
+    const fields = form.querySelectorAll('input[type="number"]');
+    const scoreA = Number(fields[0].value);
+    const scoreB = Number(fields[1].value);
+    if (!Number.isSafeInteger(scoreA) || !Number.isSafeInteger(scoreB) || scoreA < 0 || scoreB < 0) {
+      return showNotice("Vul twee geldige, niet-negatieve gehele scores in.", true);
+    }
+    if (!normalizeScore(scoreA, scoreB)) return showNotice("Een totaalscore van 0–0 kan niet worden opgeslagen.", true);
+    match.score = [scoreA, scoreB];
+    if (roundIsComplete(round) && round.timerEndsAt) {
+      round.remainingMs = Math.max(0, round.timerEndsAt - Date.now());
+      round.timerEndsAt = null;
+    }
+    saveState();
+    render();
+    showNotice("Uitslag opgeslagen en ranglijst bijgewerkt.");
+  }
+
+  function toggleTimer(roundNumber) {
+    const round = state.rounds.find((item) => item.number === roundNumber);
+    if (!round || roundIsComplete(round)) return;
+    if (round.timerEndsAt) {
+      round.remainingMs = Math.max(0, round.timerEndsAt - Date.now());
+      round.timerEndsAt = null;
+    } else {
+      if (round.remainingMs <= 0) round.remainingMs = ROUND_DURATION_MS;
+      round.timerEndsAt = Date.now() + round.remainingMs;
+    }
+    saveState();
+    render();
+  }
+
+  function resetTimer(roundNumber) {
+    const round = state.rounds.find((item) => item.number === roundNumber);
+    if (!round || roundIsComplete(round)) return;
+    round.timerEndsAt = null;
+    round.remainingMs = ROUND_DURATION_MS;
+    saveState();
+    render();
+    showNotice("De timer is teruggezet op 15 minuten.");
+  }
+
+  function handlePlayerAction(button) {
+    const player = findPlayer(button.dataset.playerId);
+    if (!player) return showNotice("De deelnemer is niet gevonden.", true);
+    if (button.dataset.action === "toggle-active") {
+      player.active = !player.active;
+      if (!player.active) player.skipNextRound = false;
+      saveState();
+      render();
+      showNotice(player.active ? `${player.name} doet weer mee vanaf de volgende ronde.` : `${player.name} is afgemeld voor volgende rondes.`);
+      return;
+    }
+    player.skipNextRound = !player.skipNextRound;
+    saveState();
+    render();
+    showNotice(player.skipNextRound ? `${player.name} slaat de volgende ronde over.` : `${player.name} staat weer klaar voor de volgende ronde.`);
+  }
+
+  elements.createForm.addEventListener("submit", handleCreate);
+  elements.addPlayerForm.addEventListener("submit", handleAddPlayer);
+  elements.renameForm.addEventListener("submit", handleRename);
+  elements.newTournament.addEventListener("click", handleNewTournament);
+  elements.createRound.addEventListener("click", handleNewRound);
+  elements.playerList.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (button) handlePlayerAction(button);
+  });
+  elements.roundList.addEventListener("submit", (event) => {
+    const form = event.target.closest('form[data-action="score-match"]');
+    if (!form) return;
+    event.preventDefault();
+    handleScore(form);
+  });
+  elements.roundList.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const roundNumber = Number(button.dataset.round);
+    if (button.dataset.action === "toggle-timer") toggleTimer(roundNumber);
+    if (button.dataset.action === "reset-timer") resetTimer(roundNumber);
+  });
+  elements.resetStorage.addEventListener("click", () => {
+    if (!window.confirm("Weet je zeker dat je de opgeslagen toernooi- en deelnemersgegevens wilt wissen?")) return;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      loadError = null;
+      state = emptyState();
+      render();
+      showNotice("Lokale toernooigegevens gewist.");
+    } catch (error) {
+      elements.storageErrorMessage.textContent = `Wissen is mislukt: ${error.message || "browseropslag is niet beschikbaar."}`;
+    }
+  });
+
+  state = loadState();
+  render();
+  window.setInterval(updateTimerDisplays, 1000);
+})();
