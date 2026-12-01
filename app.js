@@ -24,6 +24,8 @@
     roundList: document.querySelector("#round-list"),
     roundsEmpty: document.querySelector("#rounds-empty"),
     scoreHistory: document.querySelector("#score-history"),
+    copyResults: document.querySelector("#copy-results"),
+    resultsSheet: document.querySelector("#results-sheet"),
   };
 
   let state;
@@ -330,6 +332,64 @@
     `).join("");
   }
 
+  function tsvCell(value) {
+    const text = String(value === null || value === undefined ? "" : value)
+      .replace(/[\t\r\n]+/g, " ")
+      .trim();
+    return /^[=+\-@]/.test(text) ? `'${text}` : text;
+  }
+
+  function resultsAsTsv() {
+    const rows = [
+      ["Toernooi", state.tournamentName],
+      [],
+      ["Ranglijst"],
+      ["Positie", "Deelnemer", "Gewonnen wedstrijden", "Genormaliseerde punten"],
+      ...playerStats().map((stat, index) => [index + 1, stat.player.name, stat.wins, stat.points]),
+      [],
+      ["Uitslagen per ronde"],
+      ["Ronde", "Baan", "Team 1", "Score team 1", "Team 2", "Score team 2", "Genormaliseerde uitslag"],
+    ];
+
+    for (const round of state.rounds) {
+      for (const match of round.matches) {
+        const teamNames = match.teams.map((team) =>
+          team.map((playerId) => {
+            const player = findPlayer(playerId);
+            return player ? player.name : "Onbekend";
+          }).join(" & "),
+        );
+        const normalized = matchIsScored(match)
+          ? normalizeScore(match.score[0], match.score[1])
+          : null;
+        rows.push([
+          round.number,
+          match.court,
+          teamNames[0],
+          matchIsScored(match) ? match.score[0] : "",
+          teamNames[1],
+          matchIsScored(match) ? match.score[1] : "",
+          normalized ? `${normalized[0]}–${normalized[1]}` : matchIsScored(match) ? "" : "Niet gespeeld",
+        ]);
+      }
+    }
+
+    return rows.map((row) => row.map(tsvCell).join("\t")).join("\n");
+  }
+
+  async function copyResults() {
+    if (!tournamentIsFinished()) return;
+    if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
+      return showNotice("Kopiëren is niet beschikbaar in deze browser. Open de app via de HTTPS-link en probeer het opnieuw.", true);
+    }
+    try {
+      await navigator.clipboard.writeText(resultsAsTsv());
+      showNotice("Uitslagen gekopieerd. Open je Google Sheet, maak een nieuw tabblad en plak de uitslagen in cel A1.");
+    } catch (error) {
+      showNotice(`Kopiëren is mislukt: ${error.message || "geef de browser toestemming voor het klembord."}`, true);
+    }
+  }
+
   function teamOutcome(match, teamIndex) {
     if (!matchIsScored(match)) return { className: "", label: "" };
     const ownScore = match.score[teamIndex];
@@ -490,6 +550,8 @@
     const finished = tournamentIsFinished();
     elements.createSection.hidden = state.started && !finished;
     elements.tournamentSection.hidden = !state.started;
+    elements.copyResults.hidden = !finished;
+    elements.resultsSheet.hidden = !finished;
     if (!state.started) return;
 
     elements.tournamentTitle.textContent = state.tournamentName;
@@ -628,6 +690,7 @@
 
   elements.createForm.addEventListener("submit", handleCreate);
   elements.createRound.addEventListener("click", handleNewRound);
+  elements.copyResults.addEventListener("click", copyResults);
   elements.roundList.addEventListener("submit", (event) => {
     const form = event.target.closest('form[data-action="score-match"]');
     if (!form) return;

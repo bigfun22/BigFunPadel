@@ -14,6 +14,7 @@ Een Nederlandstalige webapp voor het organiseren van Americano-padeltoernooien. 
 - Alleen de huidige ronde wordt als speel- en invoerscherm getoond. Eerdere uitslagen blijven onder "Scores per ronde" staan.
 - Beheer toernooinaam en deelnemers op de aparte configuratiepagina via "Bewerken".
 - Het formulier voor een nieuw toernooi verschijnt pas nadat alle 8 rondes zijn afgerond of het toernooi tussentijds is beëindigd via "Bewerken".
+- Na afloop kun je de ranglijst en wedstrijdscores kopiëren en in een nieuw tabblad van de gedeelde Google Sheet plakken.
 - Er is geen finaleronde.
 - Een nieuw toernooi vervangt de huidige gegevens in deze browser; de oude uitslagen blijven staan totdat je het nieuwe toernooi start.
 

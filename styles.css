@@ -174,6 +174,8 @@ input:focus, textarea:focus { border-color: #75ad8c; box-shadow: 0 0 0 3px rgba(
 .sidebar .panel, .rounds-control { padding: 22px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .section-heading .eyebrow { margin-bottom: 5px; }
+.score-share-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.score-share-actions .button { white-space: nowrap; text-decoration: none; }
 .count-badge, .duration-badge { padding: 7px 10px; white-space: nowrap; }
 .add-player-form { display: flex; gap: 8px; margin-top: 19px; }
 .add-player-form input { min-width: 0; }
