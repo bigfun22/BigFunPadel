@@ -66,6 +66,15 @@
         lastRound.matches.every((match) => Array.isArray(match.score) && match.score.length === 2));
   }
 
+  function roundIsComplete(round) {
+    return round.matches.length > 0 &&
+      round.matches.every((match) => Array.isArray(match.score) && match.score.length === 2);
+  }
+
+  function completedRoundCount() {
+    return state.rounds.filter(roundIsComplete).length;
+  }
+
   function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, (character) => ({
       "&": "&amp;",
@@ -144,11 +153,17 @@
     if (state.players.some((player) => player.name.toLocaleLowerCase("nl") === name.toLocaleLowerCase("nl"))) {
       return showMessage("Deze naam staat al in de deelnemerslijst.", true);
     }
-    state.players.push({ id: makePlayerId(), name, active: true, skipNextRound: false });
+    state.players.push({
+      id: makePlayerId(),
+      name,
+      active: true,
+      skipNextRound: false,
+      initialRestCount: completedRoundCount() > 0 ? 1 : 0,
+    });
     if (!saveState()) return;
     elements.addPlayerForm.reset();
     render();
-    showMessage(`${name} is toegevoegd en kan vanaf de volgende ronde meedoen.`);
+    showMessage(`${name} is toegevoegd en kan bij een nieuwe indeling worden meegenomen.`);
   });
 
   elements.playerList.addEventListener("click", (event) => {
@@ -157,11 +172,21 @@
     const player = state.players.find((item) => item.id === button.dataset.playerId);
     if (!player) return showMessage("De deelnemer is niet gevonden.", true);
     if (button.dataset.action === "toggle-active") {
+      const completedRounds = completedRoundCount();
+      if (player.active) {
+        player.inactiveAfterRound = completedRounds;
+      } else {
+        const inactiveAfterRound = Number.isSafeInteger(player.inactiveAfterRound) ? player.inactiveAfterRound : 0;
+        if (completedRounds > inactiveAfterRound) {
+          player.initialRestCount = (Number.isSafeInteger(player.initialRestCount) ? player.initialRestCount : 0) + 1;
+        }
+        delete player.inactiveAfterRound;
+      }
       player.active = !player.active;
       if (!player.active) player.skipNextRound = false;
       if (!saveState()) return;
       render();
-      showMessage(player.active ? `${player.name} doet weer mee vanaf de volgende ronde.` : `${player.name} is afgemeld voor volgende rondes.`);
+      showMessage(player.active ? `${player.name} doet weer mee bij de volgende indeling.` : `${player.name} is afgemeld voor volgende rondes.`);
       return;
     }
     player.skipNextRound = !player.skipNextRound;

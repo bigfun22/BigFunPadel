@@ -127,6 +127,16 @@
     return round.matches.length > 0 && round.matches.every(matchIsScored);
   }
 
+  function roundCanBeCancelled(round) {
+    return round.number === state.rounds.length &&
+      !tournamentIsFinished() &&
+      !roundIsComplete(round) &&
+      round.timerStarted !== true &&
+      !round.timerEndsAt &&
+      round.remainingMs === ROUND_DURATION_MS &&
+      round.matches.every((match) => !matchIsScored(match));
+  }
+
   function tournamentIsFinished() {
     const lastRound = state.rounds[state.rounds.length - 1];
     return state.finished === true ||
@@ -306,7 +316,10 @@
   }
 
   function chooseParticipants() {
-    const byeCounts = new Map(state.players.map((player) => [player.id, 0]));
+    const byeCounts = new Map(state.players.map((player) => [
+      player.id,
+      Number.isSafeInteger(player.initialRestCount) ? Math.max(0, player.initialRestCount) : 0,
+    ]));
     for (const round of state.rounds) {
       for (const playerId of round.sittingOut || []) {
         byeCounts.set(playerId, countKey(byeCounts, playerId) + 1);
@@ -473,7 +486,7 @@
     );
     if (!match) {
       const resting = round && (round.sittingOut || []).includes(playerId);
-      return `<td class="matrix-score-cell"><span class="round-cell-empty" title="${resting ? "Reserve deze ronde" : "Niet ingedeeld"}">${resting ? "R" : "–"}</span></td>`;
+      return `<td class="matrix-score-cell"><span class="round-cell-empty" title="${resting ? "Rust deze ronde" : "Niet ingedeeld"}">${resting ? "R" : "–"}</span></td>`;
     }
     const teamIndex = match.teams.findIndex((team) => team.includes(playerId));
     const normalized = matchIsScored(match) ? normalizeScore(match.score[0], match.score[1]) : null;
@@ -536,6 +549,7 @@
     const complete = roundIsComplete(round);
     const isCurrent = round.number === state.rounds.length;
     const finished = tournamentIsFinished();
+    const canCancel = roundCanBeCancelled(round);
     const timerControls = isCurrent && !complete && !finished ? `
       <div class="timer-box">
         <span class="timer-value" data-timer="${round.number}">${timerDisplay(round)}</span>
@@ -543,6 +557,7 @@
           ${round.timerEndsAt ? "Pauzeren" : "Start timer"}
         </button>
         <button class="button button-secondary" type="button" data-action="reset-timer" data-round="${round.number}">Reset</button>
+        ${canCancel ? `<button class="button button-danger" type="button" data-action="cancel-round" data-round="${round.number}">Annuleer ronde</button>` : ""}
       </div>
     ` : `<span class="round-state">${finished && !complete ? "Toernooi beëindigd" : complete ? "Ronde afgerond" : `${completedMatches}/${round.matches.length} uitslagen`}</span>`;
     const byePlayers = (round.sittingOut || []).map(findPlayer).filter(Boolean);
@@ -621,7 +636,7 @@
       elements.roundHelp.textContent = "Alle 8 rondes zijn gespeeld. Er is geen finaleronde.";
       elements.createRound.textContent = "Toernooi afgerond";
     } else if (!previousComplete && state.rounds.length) {
-      elements.roundHelp.textContent = "Vul eerst alle uitslagen van de huidige ronde in om de volgende ronde te maken.";
+      elements.roundHelp.textContent = "Vul eerst alle uitslagen in. Is de ronde nog niet gestart, dan kun je deze annuleren en opnieuw indelen.";
       elements.createRound.innerHTML = "Maak volgende ronde <span aria-hidden=\"true\">→</span>";
     } else if (possiblePlayers < 4) {
       elements.roundHelp.textContent = "Er zijn minimaal 4 actieve deelnemers nodig om een ronde te maken.";
@@ -672,12 +687,28 @@
       sittingOut: sittingOut.map((player) => player.id),
       remainingMs: ROUND_DURATION_MS,
       timerEndsAt: null,
+      timerStarted: false,
     };
     state.rounds.push(round);
     for (const player of state.players) player.skipNextRound = false;
     saveState();
     render();
     showNotice(`Ronde ${round.number} is ingedeeld op ${round.matches.length} baan${round.matches.length === 1 ? "" : "en"}.`);
+  }
+
+  function handleCancelRound(roundNumber) {
+    const round = state.rounds[state.rounds.length - 1];
+    if (!round || round.number !== roundNumber || !roundCanBeCancelled(round)) {
+      return showNotice("Deze ronde kan niet meer worden geannuleerd.", true);
+    }
+    if (!window.confirm(`Ronde ${round.number} annuleren? De indeling en timer worden verwijderd. Daarna kun je opnieuw indelen met de deelnemers die nu beschikbaar zijn.`)) return;
+    state.rounds.pop();
+    if (!saveState()) {
+      state.rounds.push(round);
+      return;
+    }
+    render();
+    showNotice(`Ronde ${roundNumber} is geannuleerd. Je kunt nu opnieuw indelen.`);
   }
 
   function handleScore(form) {
@@ -714,6 +745,7 @@
       round.timerEndsAt = null;
     } else {
       if (round.remainingMs <= 0) round.remainingMs = ROUND_DURATION_MS;
+      round.timerStarted = true;
       round.timerEndsAt = Date.now() + round.remainingMs;
     }
     saveState();
@@ -746,6 +778,7 @@
     const roundNumber = Number(button.dataset.round);
     if (button.dataset.action === "toggle-timer") toggleTimer(roundNumber);
     if (button.dataset.action === "reset-timer") resetTimer(roundNumber);
+    if (button.dataset.action === "cancel-round") handleCancelRound(roundNumber);
   });
   elements.resetStorage.addEventListener("click", () => {
     if (!window.confirm("Weet je zeker dat je de opgeslagen toernooi- en deelnemersgegevens wilt wissen?")) return;

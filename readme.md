@@ -8,7 +8,8 @@ Een Nederlandstalige webapp voor het organiseren van Americano-padeltoernooien. 
 - Speel maximaal 8 rondes; iedere ronde heeft een timer van 15 minuten.
 - Deel per ronde spelers in op maximaal 4 banen standaard. Het maximum is per toernooi aanpasbaar; bij meer actieve deelnemers rusten spelers en rustbeurten worden zo gelijk mogelijk verdeeld. Deelnemers die de vorige ronde rustten krijgen geen nieuwe rustbeurt, tenzij dat nodig is.
 - De indeling voorkomt opeenvolgende rondes met dezelfde partner, tenzij er geen alternatief is. Partners en tegenstanders worden verder zo veel mogelijk gevarieerd; dezelfde exacte wedstrijdindeling wordt pas herhaald nadat de andere mogelijke indelingen van die vier spelers zijn gebruikt.
-- Voeg spelers later toe, meld spelers af voor volgende rondes of laat iemand één ronde overslaan.
+- Voeg spelers later toe, meld spelers af voor volgende rondes of laat iemand één ronde overslaan. Nieuwe deelnemers en spelers die na afwezigheid terugkeren krijgen per gemiste periode één rustbeurt als startcredit.
+- Annuleer de huidige ronde zolang de timer niet is gestart en er geen uitslagen zijn ingevoerd; daarna kan de indeling opnieuw worden gemaakt met de deelnemers die klaarstaan.
 - Voer de ruwe wedstrijdscores in. De ranglijst toont gespeelde wedstrijden, overwinningen en punten.
 - Normaliseer per wedstrijd de twee scores naar samen 32 punten. De puntenverhouding blijft gelijk; afronding zorgt ervoor dat de genormaliseerde scores samen altijd 32 zijn.
 - Alleen de huidige ronde wordt als speel- en invoerscherm getoond. De uitslagen van alle 8 rondes staan daarna compact per deelnemer in een matrix; de kleur van een scorecel geeft de baan aan.
