@@ -11,6 +11,8 @@
     subtitle: document.querySelector("#settings-subtitle"),
     renameForm: document.querySelector("#rename-form"),
     renameInput: document.querySelector("#rename-input"),
+    courtsForm: document.querySelector("#courts-form"),
+    maxCourts: document.querySelector("#max-courts"),
     addPlayerForm: document.querySelector("#add-player-form"),
     newPlayerName: document.querySelector("#new-player-name"),
     playerCount: document.querySelector("#player-count"),
@@ -105,6 +107,7 @@
     if (!state.started) return;
     elements.subtitle.textContent = `${state.tournamentName} · ${state.rounds.length} van 8 rondes gespeeld${finished ? " · beëindigd" : ""}`;
     elements.renameInput.value = state.tournamentName;
+    elements.maxCourts.value = Number.isSafeInteger(state.maxCourts) && state.maxCourts > 0 ? state.maxCourts : 4;
     elements.endTournament.hidden = finished;
     elements.endTournamentHelp.textContent = finished
       ? "Dit toernooi is beëindigd. De uitslagen blijven bewaard totdat je een nieuw toernooi start."
@@ -120,6 +123,18 @@
     if (!saveState()) return;
     render();
     showMessage("Toernooinaam aangepast.");
+  });
+
+  elements.courtsForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const maxCourts = Number(elements.maxCourts.value);
+    if (!Number.isSafeInteger(maxCourts) || maxCourts < 1) {
+      return showMessage("Vul een geldig positief aantal banen in.", true);
+    }
+    state.maxCourts = maxCourts;
+    if (!saveState()) return;
+    render();
+    showMessage("Maximum aantal banen aangepast.");
   });
 
   elements.addPlayerForm.addEventListener("submit", (event) => {

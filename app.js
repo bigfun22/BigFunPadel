@@ -133,18 +133,6 @@
       (state.rounds.length >= ROUND_LIMIT && lastRound && roundIsComplete(lastRound));
   }
 
-  function participantCounts() {
-    const counts = new Map(state.players.map((player) => [player.id, 0]));
-    for (const round of state.rounds) {
-      for (const match of round.matches) {
-        for (const team of match.teams) {
-          for (const playerId of team) counts.set(playerId, (counts.get(playerId) || 0) + 1);
-        }
-      }
-    }
-    return counts;
-  }
-
   function normalizeScore(scoreA, scoreB) {
     const total = scoreA + scoreB;
     if (total <= 0) return null;
@@ -198,6 +186,10 @@
 
   function countKey(map, key) {
     return map.get(key) || 0;
+  }
+
+  function maxCourts() {
+    return Number.isSafeInteger(state.maxCourts) && state.maxCourts > 0 ? state.maxCourts : 4;
   }
 
   function historyCounts() {
@@ -297,22 +289,29 @@
   }
 
   function chooseParticipants() {
-    const counts = participantCounts();
-    const roundCount = state.rounds.length;
+    const byeCounts = new Map(state.players.map((player) => [player.id, 0]));
+    for (const round of state.rounds) {
+      for (const playerId of round.sittingOut || []) {
+        byeCounts.set(playerId, countKey(byeCounts, playerId) + 1);
+      }
+    }
+    const previousRoundByes = new Set(
+      state.rounds.length ? state.rounds[state.rounds.length - 1].sittingOut || [] : [],
+    );
     const skipped = state.players.filter((player) => player.active && player.skipNextRound);
     const eligible = state.players.filter((player) => player.active && !player.skipNextRound);
     const tieBreak = new Map(eligible.map((player) => [player.id, Math.random()]));
+    const playersInRound = Math.min(maxCourts() * 4, Math.floor(eligible.length / 4) * 4);
     eligible.sort((a, b) => {
-      const playedDifference = countKey(counts, a.id) - countKey(counts, b.id);
-      if (playedDifference) return playedDifference;
-      const byesA = roundCount - countKey(counts, a.id);
-      const byesB = roundCount - countKey(counts, b.id);
-      return byesB - byesA || tieBreak.get(a.id) - tieBreak.get(b.id);
+      const previousByeDifference = Number(previousRoundByes.has(a.id)) - Number(previousRoundByes.has(b.id));
+      return previousByeDifference ||
+        countKey(byeCounts, a.id) - countKey(byeCounts, b.id) ||
+        tieBreak.get(a.id) - tieBreak.get(b.id);
     });
-    const playersInRound = Math.min(16, Math.floor(eligible.length / 4) * 4);
+    const sittingOutEligible = eligible.slice(0, eligible.length - playersInRound);
     return {
-      selected: eligible.slice(0, playersInRound),
-      sittingOut: [...eligible.slice(playersInRound), ...skipped],
+      selected: eligible.slice(sittingOutEligible.length),
+      sittingOut: [...sittingOutEligible, ...skipped],
     };
   }
 
@@ -557,7 +556,7 @@
     elements.tournamentTitle.textContent = state.tournamentName;
     elements.tournamentSubtitle.textContent = finished
       ? `${state.rounds.length} van ${ROUND_LIMIT} rondes · toernooi beëindigd`
-      : `Ronde ${state.rounds.length} van ${ROUND_LIMIT} · maximaal 4 banen`;
+      : `Ronde ${state.rounds.length} van ${ROUND_LIMIT} · maximaal ${maxCourts()} banen`;
     renderStandings();
     const currentRound = state.rounds[state.rounds.length - 1];
     elements.roundList.innerHTML = currentRound ? renderRound(currentRound) : "";
@@ -569,7 +568,7 @@
 
     const previousComplete = state.rounds.length === 0 || roundIsComplete(state.rounds[state.rounds.length - 1]);
     const availableCount = state.players.filter((player) => player.active && !player.skipNextRound).length;
-    const possiblePlayers = Math.min(16, Math.floor(availableCount / 4) * 4);
+    const possiblePlayers = Math.min(maxCourts() * 4, Math.floor(availableCount / 4) * 4);
     const maxedOut = state.rounds.length >= ROUND_LIMIT;
     const canCreate = !finished && !maxedOut && previousComplete && possiblePlayers >= 4;
     elements.createRound.disabled = !canCreate;
@@ -588,7 +587,7 @@
       elements.createRound.innerHTML = "Maak volgende ronde <span aria-hidden=\"true\">→</span>";
     } else {
       const restCount = Math.max(0, availableCount - possiblePlayers);
-      elements.roundHelp.textContent = `${possiblePlayers} deelnemers worden ingedeeld op maximaal 4 banen.${restCount ? ` ${restCount} deelnemer(s) rusten; rustbeurten worden eerlijk verdeeld.` : ""}`;
+      elements.roundHelp.textContent = `${possiblePlayers} deelnemers worden ingedeeld op maximaal ${maxCourts()} banen.${restCount ? ` ${restCount} deelnemer(s) rusten; rustbeurten worden eerlijk verdeeld, zonder opeenvolgende rustbeurten als dat te voorkomen is.` : ""}`;
       elements.createRound.innerHTML = "Maak volgende ronde <span aria-hidden=\"true\">→</span>";
     }
   }
@@ -602,12 +601,15 @@
     const form = new FormData(elements.createForm);
     const name = String(form.get("tournamentName") || "").trim();
     const names = uniqueNames(String(form.get("players") || ""));
+    const courts = Number(form.get("maxCourts"));
     if (!name) return showNotice("Vul een toernooinaam in.", true);
     if (names.length < 4) return showNotice("Voeg minimaal 4 verschillende deelnemers toe om het toernooi te starten.", true);
+    if (!Number.isSafeInteger(courts) || courts < 1) return showNotice("Vul een geldig positief aantal banen in.", true);
     state = {
       ...emptyState(),
       started: true,
       tournamentName: name,
+      maxCourts: courts,
       players: names.map(newPlayer),
     };
     if (saveState()) {

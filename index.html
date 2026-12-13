@@ -3,15 +3,15 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#102b26">
-    <title>Padel Americano</title>
+    <meta name="theme-color" content="#211e1d">
+    <title>VrijMiBo Americano</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <header class="site-header">
-      <a class="brand" href="index.html" aria-label="Padel Americano startpagina">
-        <span class="brand-mark" aria-hidden="true">P</span>
-        <span>Padel<span class="brand-light"> Americano</span></span>
+      <a class="brand" href="index.html" aria-label="VrijMiBo Americano startpagina">
+        <img class="brand-logo" src="club-logo.png" alt="Logo van OV Bleiswijk">
+        <span>VrijMiBo<span class="brand-light"> Americano</span></span>
       </a>
       <span class="header-note">Toernooibeheer</span>
     </header>
@@ -27,13 +27,13 @@
 
       <section id="create-section" class="welcome-layout" hidden>
         <div class="welcome-copy">
-          <p class="eyebrow">Americano, zonder gedoe</p>
-          <h1>Een soepel<br><span>padeltoernooi.</span></h1>
-          <p class="welcome-text">Maak de rondes, houd de scores bij en zie direct wie bovenaan staat. Partners wisselen elke ronde; er is geen finaleronde.</p>
+          <img class="welcome-logo" src="club-logo.png" alt="">
+          <p class="eyebrow">Welkom bij</p>
+          <h1>VrijMiBo<br><span>Americano</span></h1>
           <div class="rule-pills">
             <span>8 rondes</span>
             <span>15 minuten per ronde</span>
-            <span>Max. 4 banen</span>
+            <span>Max. 4 banen standaard</span>
           </div>
         </div>
         <form id="create-form" class="panel create-form">
@@ -43,6 +43,8 @@
           <input id="new-tournament-name" name="tournamentName" maxlength="80" placeholder="Bijvoorbeeld: Vrijdagavond Americano" required>
           <label for="initial-players">Deelnemers</label>
           <textarea id="initial-players" name="players" rows="7" placeholder="Eén naam per regel" required></textarea>
+          <label for="new-max-courts">Maximum aantal banen</label>
+          <input id="new-max-courts" name="maxCourts" type="number" min="1" step="1" value="4" required>
           <p class="field-help">Voeg minimaal vier verschillende deelnemers toe. Deelnemers beheren kan later via de configuratiepagina.</p>
           <button class="button button-primary button-wide" type="submit">Maak toernooi aan <span aria-hidden="true">→</span></button>
         </form>
@@ -122,7 +124,7 @@
     </main>
 
     <footer class="site-footer">
-      <span>Padel Americano</span>
+      <span>VrijMiBo Americano</span>
       <span>Gegevens worden lokaal in deze browser opgeslagen</span>
     </footer>
     <script src="app.js"></script>

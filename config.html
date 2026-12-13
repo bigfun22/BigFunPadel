@@ -3,15 +3,15 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#102b26">
-    <title>Toernooi bewerken · Padel Americano</title>
+    <meta name="theme-color" content="#211e1d">
+    <title>Toernooi bewerken · VrijMiBo Americano</title>
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <header class="site-header">
       <a class="brand" href="index.html" aria-label="Terug naar het toernooi">
-        <span class="brand-mark" aria-hidden="true">P</span>
-        <span>Padel<span class="brand-light"> Americano</span></span>
+        <img class="brand-logo" src="club-logo.png" alt="Logo van OV Bleiswijk">
+        <span>VrijMiBo<span class="brand-light"> Americano</span></span>
       </a>
       <span class="header-note">Configuratie</span>
     </header>
@@ -55,6 +55,19 @@
             </form>
           </section>
 
+          <section class="panel settings-card">
+            <p class="eyebrow">Wedstrijdschema</p>
+            <h2>Maximum aantal banen</h2>
+            <form id="courts-form">
+              <label for="max-courts">Banen per ronde</label>
+              <div class="inline-form">
+                <input id="max-courts" type="number" min="1" step="1" required>
+                <button class="button button-primary" type="submit">Opslaan</button>
+              </div>
+              <p class="field-help">Standaard zijn maximaal 4 banen ingesteld. Pas dit aan voor grotere groepen.</p>
+            </form>
+          </section>
+
           <section class="panel settings-card participants-card">
             <div class="section-heading">
               <div>
@@ -84,7 +97,7 @@
     </main>
 
     <footer class="site-footer">
-      <span>Padel Americano</span>
+      <span>VrijMiBo Americano</span>
       <span>Gegevens worden lokaal in deze browser opgeslagen</span>
     </footer>
     <script src="config.js"></script>

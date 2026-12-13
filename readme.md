@@ -1,4 +1,4 @@
-# Padel Americano
+# VrijMiBo Americano
 
 Een Nederlandstalige webapp voor het organiseren van Americano-padeltoernooien. De app werkt zonder installatie of server: open `index.html` in een moderne browser.
 
@@ -6,7 +6,7 @@ Een Nederlandstalige webapp voor het organiseren van Americano-padeltoernooien. 
 
 - Maak een toernooi met een naam en minimaal vier deelnemers.
 - Speel maximaal 8 rondes; iedere ronde heeft een timer van 15 minuten.
-- Deel per ronde maximaal 16 spelers in op maximaal 4 banen. Bij meer actieve deelnemers rusten spelers; rustbeurten en het aantal gespeelde rondes worden meegenomen bij volgende indelingen.
+- Deel per ronde spelers in op maximaal 4 banen standaard. Het maximum is per toernooi aanpasbaar; bij meer actieve deelnemers rusten spelers en rustbeurten worden zo gelijk mogelijk verdeeld. Deelnemers die de vorige ronde rustten krijgen geen nieuwe rustbeurt, tenzij dat nodig is.
 - De indeling voorkomt dezelfde exacte wedstrijdindeling met vier spelers totdat alle drie mogelijke partnerindelingen van die vier spelers zijn gebruikt.
 - Voeg spelers later toe, meld spelers af voor volgende rondes of laat iemand één ronde overslaan.
 - Voer de ruwe wedstrijdscores in. De ranglijst telt eerst gewonnen wedstrijden en daarna punten.
