@@ -23,7 +23,7 @@
     availabilitySummary: document.querySelector("#availability-summary"),
     roundList: document.querySelector("#round-list"),
     roundsEmpty: document.querySelector("#rounds-empty"),
-    scoreHistory: document.querySelector("#score-history"),
+    roundMatrix: document.querySelector("#round-matrix"),
     copyResults: document.querySelector("#copy-results"),
     resultsSheet: document.querySelector("#results-sheet"),
   };
@@ -196,6 +196,7 @@
     const partners = new Map();
     const opponents = new Map();
     const matchups = new Set();
+    const recentPartners = new Set();
     for (const round of state.rounds) {
       for (const match of round.matches) {
         const [teamA, teamB] = match.teams;
@@ -212,7 +213,15 @@
         }
       }
     }
-    return { partners, opponents, matchups };
+    const previousRound = state.rounds[state.rounds.length - 1];
+    if (previousRound) {
+      for (const match of previousRound.matches) {
+        for (const team of match.teams) {
+          recentPartners.add(pairKey(team[0], team[1]));
+        }
+      }
+    }
+    return { partners, opponents, matchups, recentPartners };
   }
 
   function shuffle(items) {
@@ -231,27 +240,32 @@
       [[a, c], [b, d]],
       [[a, d], [b, c]],
     ];
-    const allArrangementsUsed = arrangements.every((teams) => history.matchups.has(matchKey(teams)));
-    const availableArrangements = shuffle(
-      allArrangementsUsed
-        ? arrangements
-        : arrangements.filter((teams) => !history.matchups.has(matchKey(teams))),
+    const partnerSafeArrangements = arrangements.filter((teams) =>
+      teams.every(([playerA, playerB]) => !history.recentPartners.has(pairKey(playerA.id, playerB.id))),
     );
+    const preferredArrangements = partnerSafeArrangements.length ? partnerSafeArrangements : arrangements;
+    const newPartnerArrangements = preferredArrangements.filter((teams) =>
+      teams.every(([playerA, playerB]) => !history.partners.has(pairKey(playerA.id, playerB.id))),
+    );
+    const partnerPreferredArrangements = newPartnerArrangements.length ? newPartnerArrangements : preferredArrangements;
+    const unusedArrangements = partnerPreferredArrangements.filter((teams) => !history.matchups.has(matchKey(teams)));
+    const availableArrangements = shuffle(unusedArrangements.length ? unusedArrangements : partnerPreferredArrangements);
     let best = availableArrangements[0];
-    let bestCost = Infinity;
+    let bestPartnerCost = Infinity;
+    let bestOpponentCost = Infinity;
     for (const teams of availableArrangements) {
       const partnerCost =
-        countKey(history.partners, pairKey(teams[0][0], teams[0][1])) +
-        countKey(history.partners, pairKey(teams[1][0], teams[1][1]));
+        countKey(history.partners, pairKey(teams[0][0].id, teams[0][1].id)) +
+        countKey(history.partners, pairKey(teams[1][0].id, teams[1][1].id));
       let opponentCost = 0;
       for (const playerA of teams[0]) {
         for (const playerB of teams[1]) {
-          opponentCost += countKey(history.opponents, pairKey(playerA, playerB));
+          opponentCost += countKey(history.opponents, pairKey(playerA.id, playerB.id));
         }
       }
-      const cost = partnerCost * 8 + opponentCost;
-      if (cost < bestCost) {
-        bestCost = cost;
+      if (partnerCost < bestPartnerCost || (partnerCost === bestPartnerCost && opponentCost < bestOpponentCost)) {
+        bestPartnerCost = partnerCost;
+        bestOpponentCost = opponentCost;
         best = teams;
       }
     }
@@ -261,18 +275,20 @@
   function makeSchedule(players) {
     const history = historyCounts();
     let bestMatches = null;
-    let bestCost = Infinity;
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+    let bestPartnerCost = Infinity;
+    let bestOpponentCost = Infinity;
+    for (let attempt = 0; attempt < 240; attempt += 1) {
       const shuffled = shuffle(players);
       const matches = [];
-      let cost = 0;
+      let partnerCost = 0;
+      let opponentCost = 0;
       for (let index = 0; index < shuffled.length; index += 4) {
         const [teamA, teamB] = arrangeFour(shuffled.slice(index, index + 4), history);
-        cost +=
-          countKey(history.partners, pairKey(teamA[0], teamA[1])) * 8 +
-          countKey(history.partners, pairKey(teamB[0], teamB[1])) * 8;
+        partnerCost +=
+          countKey(history.partners, pairKey(teamA[0].id, teamA[1].id)) +
+          countKey(history.partners, pairKey(teamB[0].id, teamB[1].id));
         for (const playerA of teamA) {
-          for (const playerB of teamB) cost += countKey(history.opponents, pairKey(playerA, playerB));
+          for (const playerB of teamB) opponentCost += countKey(history.opponents, pairKey(playerA.id, playerB.id));
         }
         matches.push({
           court: matches.length + 1,
@@ -280,8 +296,9 @@
           score: null,
         });
       }
-      if (cost < bestCost) {
-        bestCost = cost;
+      if (partnerCost < bestPartnerCost || (partnerCost === bestPartnerCost && opponentCost < bestOpponentCost)) {
+        bestPartnerCost = partnerCost;
+        bestOpponentCost = opponentCost;
         bestMatches = matches;
       }
     }
@@ -318,7 +335,7 @@
   function renderStandings() {
     const stats = playerStats();
     if (stats.length === 0) {
-      elements.standingsBody.innerHTML = `<tr><td class="standings-empty" colspan="4">Voeg deelnemers toe om de ranglijst te zien.</td></tr>`;
+      elements.standingsBody.innerHTML = `<tr><td class="standings-empty" colspan="5">Voeg deelnemers toe om de ranglijst te zien.</td></tr>`;
       return;
     }
     elements.standingsBody.innerHTML = stats.map((stat, index) => `
@@ -326,6 +343,7 @@
         <td>${index + 1}</td>
         <td title="${escapeHtml(stat.player.name)}">${escapeHtml(stat.player.name)}</td>
         <td>${stat.wins}</td>
+        <td>${stat.played}</td>
         <td>${stat.points}</td>
       </tr>
     `).join("");
@@ -343,8 +361,8 @@
       ["Toernooi", state.tournamentName],
       [],
       ["Ranglijst"],
-      ["Positie", "Deelnemer", "Gewonnen wedstrijden", "Genormaliseerde punten"],
-      ...playerStats().map((stat, index) => [index + 1, stat.player.name, stat.wins, stat.points]),
+      ["Positie", "Deelnemer", "Gespeelde wedstrijden", "Gewonnen wedstrijden", "Genormaliseerde punten"],
+      ...playerStats().map((stat, index) => [index + 1, stat.player.name, stat.played, stat.wins, stat.points]),
       [],
       ["Uitslagen per ronde"],
       ["Ronde", "Baan", "Team 1", "Score team 1", "Team 2", "Score team 2", "Genormaliseerde uitslag"],
@@ -449,35 +467,58 @@
     `;
   }
 
-  function renderScoreHistory() {
-    const scoredRounds = state.rounds
-      .map((round) => ({ round, matches: round.matches.filter(matchIsScored) }))
-      .filter((entry) => entry.matches.length > 0);
-    if (!scoredRounds.length) {
-      return `<p class="empty-note">Wedstrijdscores verschijnen hier zodra een uitslag is opgeslagen.</p>`;
+  function renderMatrixCell(playerId, round) {
+    const match = round && round.matches.find((item) =>
+      item.teams.some((team) => team.includes(playerId)),
+    );
+    if (!match) {
+      const resting = round && (round.sittingOut || []).includes(playerId);
+      return `<td class="matrix-score-cell"><span class="round-cell-empty" title="${resting ? "Reserve deze ronde" : "Niet ingedeeld"}">${resting ? "R" : "–"}</span></td>`;
     }
-    return scoredRounds.map(({ round, matches }) => `
-      <section class="score-round">
-        <div class="score-round-heading">
-          <h3>Ronde ${round.number}</h3>
-          <span>${matches.length} ${matches.length === 1 ? "uitslag" : "uitslagen"}</span>
-        </div>
-        <div class="score-match-list">
-          ${matches.map((match) => {
-            const normalized = normalizeScore(match.score[0], match.score[1]);
-            const courtColor = `court-color-${((match.court - 1) % 4) + 1}`;
-            return `
-              <article class="score-match">
-                <div class="match-court">Baan ${match.court}</div>
-                ${renderTeamLine(match, 0, courtColor)}
-                ${renderTeamLine(match, 1, courtColor)}
-                <p class="normalized-score">Genormaliseerd <strong>${normalized[0]} – ${normalized[1]}</strong></p>
-              </article>
-            `;
-          }).join("")}
-        </div>
-      </section>
-    `).join("");
+    const teamIndex = match.teams.findIndex((team) => team.includes(playerId));
+    const normalized = matchIsScored(match) ? normalizeScore(match.score[0], match.score[1]) : null;
+    const points = normalized ? normalized[teamIndex] : null;
+    const courtColor = `court-color-${((match.court - 1) % 4) + 1}`;
+    const label = points === null
+      ? `Ronde ${round.number}, baan ${match.court}, uitslag ontbreekt`
+      : `Ronde ${round.number}, baan ${match.court}, ${points} punten`;
+    return `<td class="matrix-score-cell"><span class="round-cell ${courtColor}" aria-label="${label}" title="${label}">${points === null ? `B${match.court}` : points}</span></td>`;
+  }
+
+  function renderRoundMatrix() {
+    const stats = playerStats();
+    const rounds = Array.from({ length: ROUND_LIMIT }, (_, index) => state.rounds[index] || null);
+    return `
+      <div class="round-matrix-wrap">
+        <table class="round-matrix" aria-label="Toernooipunten per speler en speelronde">
+          <thead>
+            <tr>
+              <th class="matrix-rank" scope="col">#</th>
+              <th class="matrix-player" scope="col">Speler</th>
+              ${rounds.map((_, index) => `<th class="matrix-round" scope="col" aria-label="Ronde ${index + 1}">R${index + 1}</th>`).join("")}
+              <th class="matrix-total" scope="col" title="Genormaliseerde punten">Ptn</th>
+              <th class="matrix-wins" scope="col" title="Gewonnen wedstrijden">W</th>
+              <th class="matrix-played" scope="col" title="Gespeelde wedstrijden">G</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${stats.map((stat, index) => `
+              <tr>
+                <td class="matrix-rank">${index + 1}</td>
+                <th class="matrix-player" scope="row" title="${escapeHtml(stat.player.name)}"><span>${escapeHtml(stat.player.name)}</span></th>
+                ${rounds.map((round) => round
+                  ? renderMatrixCell(stat.player.id, round)
+                  : `<td class="matrix-score-cell"><span class="round-cell-empty" title="Deze ronde volgt">·</span></td>`
+                ).join("")}
+                <td class="matrix-total">${stat.points}</td>
+                <td class="matrix-wins">${stat.wins}</td>
+                <td class="matrix-played">${stat.played}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
   }
 
   function timerDisplay(round) {
@@ -561,7 +602,7 @@
     const currentRound = state.rounds[state.rounds.length - 1];
     elements.roundList.innerHTML = currentRound ? renderRound(currentRound) : "";
     elements.roundsEmpty.hidden = Boolean(currentRound);
-    elements.scoreHistory.innerHTML = renderScoreHistory();
+    elements.roundMatrix.innerHTML = renderRoundMatrix();
     elements.roundProgress.textContent = state.rounds.length
       ? `Ronde ${state.rounds.length} van ${ROUND_LIMIT}`
       : "Nog geen rondes";

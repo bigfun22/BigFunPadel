@@ -73,7 +73,7 @@
               <div class="table-wrap">
                 <table>
                   <thead>
-                    <tr><th>#</th><th>Speler</th><th>W</th><th>Ptn</th></tr>
+                    <tr><th>#</th><th>Speler</th><th title="Gewonnen wedstrijden">W</th><th title="Gespeelde wedstrijden">Gesp.</th><th>Ptn</th></tr>
                   </thead>
                   <tbody id="standings-body"></tbody>
                 </table>
@@ -109,16 +109,22 @@
         <section class="panel score-history-panel">
           <div class="section-heading">
             <div>
-              <p class="eyebrow">Eerdere rondes</p>
-              <h2>Scores per ronde</h2>
+              <p class="eyebrow">Toernooiresultaten</p>
+              <h2>Overzicht van alle rondes</h2>
             </div>
             <div class="score-share-actions">
-              <span class="standings-rule">Ruwe en genormaliseerde uitslagen</span>
               <button id="copy-results" class="button button-primary" type="button" hidden>Kopieer uitslagen</button>
               <a id="results-sheet" class="button button-secondary" href="https://docs.google.com/spreadsheets/d/1rjkxNWkhZcWt-tcy_XnSIqc9ZVbDaT1h2IiEYuzMug4/edit?usp=sharing" target="_blank" rel="noopener noreferrer" hidden>Open Google Sheet ↗</a>
             </div>
           </div>
-          <div id="score-history" class="score-history"></div>
+          <p class="field-help">Celkleur toont de baan; het getal is je genormaliseerde score. R = reserve. Kleuren herhalen na baan 4.</p>
+          <div class="round-matrix-legend" aria-label="Kleuren per baan">
+            <span><i class="court-swatch court-color-1" aria-hidden="true"></i>Baan 1</span>
+            <span><i class="court-swatch court-color-2" aria-hidden="true"></i>Baan 2</span>
+            <span><i class="court-swatch court-color-3" aria-hidden="true"></i>Baan 3</span>
+            <span><i class="court-swatch court-color-4" aria-hidden="true"></i>Baan 4</span>
+          </div>
+          <div id="round-matrix" class="round-matrix-container"></div>
         </section>
       </section>
     </main>
